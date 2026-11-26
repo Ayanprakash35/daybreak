@@ -77,8 +77,18 @@ function renderDateline(b) {
     city ? `<span>${esc(city)}</span>` : '',
     b ? `<span>Edition at ${esc(fmtTime(b.generatedAt))}</span>` : '',
     `<span>Issue No. <b>${String(b?.edition || 0).padStart(3, '0')}</b></span>`,
+    `<button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch light or dark theme">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '● Dark'}</button>`,
   ].filter(Boolean).join('');
 }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('#theme-toggle');
+  if (!t) return;
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('daybreak-theme', dark ? 'dark' : 'light'); } catch {}
+  t.textContent = dark ? '☀ Light' : '● Dark';
+});
 
 function renderWeather(w, city) {
   const el = $('#weather');
