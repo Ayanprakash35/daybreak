@@ -190,20 +190,33 @@ function renderAway(b) {
 }
 
 function mailRow(m) {
-  return `<div class="mail-item">${link(m.link, `<span class="acct">${esc(m.provider === 'gmail' ? 'Gmail' : 'School')} · ${esc(ago(m.date))}</span><div class="from">${esc(m.from)}</div><div class="subj">${esc(m.subject)}</div>`)}<div class="line">${esc(m.line)}</div></div>`;
+  const sender = String(m.fromEmail || '').toLowerCase();
+  return `<div class="mail-item">${link(m.link, `<span class="acct">${esc(ago(m.date))}</span><div class="from">${esc(m.from)}</div><div class="subj">${esc(m.subject)}</div>`)}<div class="line">${esc(m.line)}</div>${sender.includes('@') ? `<button class="nr" type="button" data-ignore="${esc(sender)}" title="Hide mail from ${esc(sender)} from now on">Not relevant</button>` : ''}</div>`;
 }
 
 function renderMail(mail) {
-  const el = $('#mail');
-  if (!mail || (!mail.needsYou.length && !mail.fyi.length && !mail.newsletters.length)) {
-    const c = data.connections || {};
-    el.innerHTML = `<p class="empty">${c.google?.connected || c.microsoft?.connected ? 'Inbox zero since your last brief.' : 'Connect Gmail and Outlook (bottom of the page) to triage your inbox here.'}</p>`;
-    $('#mail-meta').textContent = '';
-    return;
+  // School (Outlook / Apple Mail) and personal (Gmail) are kept apart.
+  const isSchool = m => m.provider !== 'gmail';
+  const c = data.connections || {};
+  for (const [key, test, connected, hint] of [
+    ['school', isSchool, c.microsoft?.connected || data.brief?.status?.outlook?.state === 'ok', 'School mail appears here once Outlook or Apple Mail is connected.'],
+    ['personal', m => !isSchool(m), c.google?.connected, 'Connect Google (bottom of the page) to see your Gmail here.'],
+  ]) {
+    const pick = list => (list || []).filter(test);
+    const box = { needsYou: pick(mail?.needsYou), fyi: pick(mail?.fyi), newsletters: pick(mail?.newsletters) };
+    const hidden = pick(mail?.hidden);
+    const hiddenHtml = hidden.length ? `<details class="hidden-mail"><summary>${hidden.length} hidden as not relevant</summary><ul>${hidden.map(h => `<li>${esc(h.from)} — ${esc(h.subject)} <span>(${esc(h.why)})</span></li>`).join('')}</ul></details>` : '';
+    const el = $(`#mail-${key}`);
+    const meta = $(`#mail-meta-${key}`);
+    if (!box.needsYou.length && !box.fyi.length && !box.newsletters.length) {
+      el.innerHTML = `<p class="empty">${connected || data.demo ? 'Nothing new since your last brief.' : hint}</p>` + hiddenHtml;
+      meta.textContent = '';
+      continue;
+    }
+    meta.textContent = box.needsYou.length ? `${box.needsYou.length} need${box.needsYou.length === 1 ? 's' : ''} you` : '';
+    const group = (title, list, max) => list.length ? `<div class="mail-group"><h4>${title}</h4>${list.slice(0, max).map(mailRow).join('')}${list.length > max ? `<details class="more"><summary>${list.length - max} more</summary>${list.slice(max).map(mailRow).join('')}</details>` : ''}</div>` : '';
+    el.innerHTML = group('Needs you', box.needsYou, 6) + group('Worth knowing', box.fyi, 4) + group('Newsletters', box.newsletters, 3) + hiddenHtml;
   }
-  $('#mail-meta').textContent = `${mail.needsYou.length} need you`;
-  const group = (title, list, max) => list.length ? `<div class="mail-group"><h4>${title}</h4>${list.slice(0, max).map(mailRow).join('')}${list.length > max ? `<details class="more"><summary>${list.length - max} more</summary>${list.slice(max).map(mailRow).join('')}</details>` : ''}</div>` : '';
-  el.innerHTML = group('Needs you', mail.needsYou, 6) + group('Worth knowing', mail.fyi, 4) + group('Newsletters', mail.newsletters, 2);
 }
 
 function storyHtml(s, lead) {
@@ -230,11 +243,16 @@ function sectionHtml(sec) {
 }
 
 function renderSections(sections) {
-  const news = sections.filter(s => !s.sport);
-  const sport = sections.filter(s => s.sport);
-  $('#sections').innerHTML = (sections.length ? '' : '<div class="skeleton"></div><div class="skeleton"></div>') +
-    news.map(sectionHtml).join('') +
-    (sport.length ? `<div class="section-title"><span class="kicker">Sport</span><h2>Recaps</h2></div><div class="sports">${sport.map(s => sectionHtml({ ...s, kicker: '' })).join('')}</div>` : '');
+  // Sections render in config order; neighbouring sport sections sit side by side.
+  let html = sections.length ? '' : '<div class="skeleton"></div><div class="skeleton"></div>';
+  for (let i = 0; i < sections.length; i++) {
+    const s = sections[i];
+    if (s.sport && sections[i + 1]?.sport) {
+      html += `<div class="sports">${sectionHtml(s)}${sectionHtml(sections[i + 1])}</div>`;
+      i++;
+    } else html += sectionHtml(s);
+  }
+  $('#sections').innerHTML = html;
 }
 
 function renderVideos(videos) {
@@ -290,7 +308,9 @@ let settingsFilled = false;
 function fillSettings() {
   if (settingsFilled || !data.config) return;
   const f = $('#settings');
-  for (const k of ['name', 'city', 'briefTime', 'youtubeChannels']) if (f[k]) f[k].value = data.config[k] || '';
+  for (const k of ['name', 'city', 'briefTime']) if (f[k]) f[k].value = data.config[k] || '';
+  const r = data.config.mailRules || {};
+  f.ruleSenders.value = r.senders || ''; f.ruleNames.value = r.names || ''; f.ruleSubjects.value = r.subjects || '';
   f.autoOpen.checked = data.config.autoOpen !== false;
   settingsFilled = true;
 }
@@ -326,6 +346,20 @@ document.addEventListener('click', async e => {
     if (li.dataset.id) await api(`/api/tasks/${encodeURIComponent(li.dataset.id)}`, { method: 'DELETE' });
     if (li.dataset.sid) await api(`/api/school/${encodeURIComponent(li.dataset.sid)}`, { method: 'DELETE' });
     return load();
+  }
+  const nr = e.target.closest('[data-ignore]');
+  if (nr) {
+    const sender = nr.dataset.ignore;
+    if (data.demo) { nr.closest('.mail-item').remove(); return; }
+    try {
+      await api('/api/mail/ignore', { method: 'POST', body: { sender } });
+      nr.closest('.mail-item').remove();
+      settingsFilled = false;
+      data.config = await api('/api/config');
+      fillSettings();
+      toast(`Hidden from now on: ${sender}`);
+    } catch (err) { toast(err.message); }
+    return;
   }
   const dc = e.target.closest('[data-disconnect]');
   if (dc) {
@@ -370,7 +404,7 @@ $('#settings').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
   const before = data.config?.city;
-  data.config = await api('/api/config', { method: 'POST', body: { name: f.name.value, city: f.city.value, briefTime: f.briefTime.value || '07:00', autoOpen: f.autoOpen.checked, youtubeChannels: f.youtubeChannels.value } });
+  data.config = await api('/api/config', { method: 'POST', body: { name: f.name.value, city: f.city.value, briefTime: f.briefTime.value || '06:30', autoOpen: f.autoOpen.checked, mailRules: { senders: f.ruleSenders.value, names: f.ruleNames.value, subjects: f.ruleSubjects.value } } });
   toast('Settings saved');
   if (before !== data.config.city) refresh();
 });

@@ -10,6 +10,7 @@ import { google } from './lib/google.js';
 import { microsoft } from './lib/microsoft.js';
 import { lmsAvailable, lmsAgentDir } from './lib/lms.js';
 import { aiProvider } from './lib/ai.js';
+import { mailRules } from './lib/relevance.js';
 import { buildBrief, currentBrief, isBuilding } from './lib/brief.js';
 import { demoBrief } from './lib/demo.js';
 
@@ -71,16 +72,30 @@ const routes = {
     const b = await readBody(req);
     const patch = pick(b, ['name', 'city', 'units', 'briefTime', 'market']);
     if ('autoOpen' in b) patch.autoOpen = !!b.autoOpen;
+    if (b.mailRules) {
+      const lines = v => String(v || '').split(/\n|,/).map(s => s.trim()).filter(Boolean);
+      patch.mail = { ignoreSenders: lines(b.mailRules.senders).map(s => s.toLowerCase()), ignoreNames: lines(b.mailRules.names), ignoreSubjects: lines(b.mailRules.subjects) };
+    }
     if (b.youtubeChannels !== undefined) patch.youtube = { ...loadConfig().youtube, channels: String(b.youtubeChannels).split(/[\s,]+/).filter(Boolean).map(channelIdFrom).filter(Boolean) };
     saveConfig(patch);
     return publicConfig();
+  },
+  // "Not relevant" on a mail: hide that sender from now on.
+  'POST /api/mail/ignore': async (req) => {
+    const b = await readBody(req);
+    const sender = String(b.sender || '').toLowerCase().trim().slice(0, 120);
+    if (!/^[^\s@]*@?[a-z0-9.-]+\.[a-z]{2,}$/.test(sender)) throw Object.assign(new Error('sender must be an email address or domain'), { code: 400 });
+    const r = mailRules(loadConfig());
+    if (!r.ignoreSenders.includes(sender)) r.ignoreSenders.push(sender);
+    saveConfig({ mail: r });
+    return { ok: true, ignoreSenders: r.ignoreSenders };
   },
   'POST /api/disconnect/:id': async (_req, id) => { if (id === 'google') google.disconnect(); if (id === 'microsoft') microsoft.disconnect(); return { ok: true }; },
 };
 
 function publicConfig() {
   const c = loadConfig();
-  return { name: c.name, autoOpen: c.autoOpen !== false, city: c.city, units: c.units, briefTime: c.briefTime, market: c.market, youtubeChannels: (c.youtube.channels || []).join('\n'), sections: c.sections.map(s => ({ id: s.id, title: s.title })) };
+  return { name: c.name, autoOpen: c.autoOpen !== false, city: c.city, units: c.units, briefTime: c.briefTime, market: c.market, youtubeChannels: (c.youtube.channels || []).join('\n'), mailRules: (r => ({ senders: r.ignoreSenders.join('\n'), names: r.ignoreNames.join('\n'), subjects: r.ignoreSubjects.join('\n') }))(mailRules(c)), sections: c.sections.map(s => ({ id: s.id, title: s.title })) };
 }
 
 function channelIdFrom(s) {
@@ -149,9 +164,11 @@ const server = http.createServer(async (req, res) => {
 // ---- schedule --------------------------------------------------------------
 // Checked every minute against the wall clock (timers stall while a Mac sleeps),
 // so a 07:00 edition still happens — and opens — when the lid opens at 08:30.
-function briefDue() {
-  const [h, m] = (loadConfig().briefTime || '07:00').split(':').map(Number);
-  const due = new Date(); due.setHours(h, m, 0, 0);
+// Build a few minutes early so the edition is ready (and opens) right at brief time.
+const BUILD_LEAD_MIN = 5;
+function briefDue(leadMin = 0) {
+  const [h, m] = (loadConfig().briefTime || '06:30').split(':').map(Number);
+  const due = new Date(); due.setHours(h, m - leadMin, 0, 0);
   return new Date() >= due;
 }
 
@@ -168,7 +185,7 @@ async function tick() {
   try {
     const st = state.get();
     const today = localDate();
-    if (briefDue() && st.lastScheduledDate !== today) {
+    if (briefDue(BUILD_LEAD_MIN) && st.lastScheduledDate !== today) {
       state.set({ lastScheduledDate: today });
       const b = currentBrief();
       // Rebuild unless an edition was already written after today's brief time.

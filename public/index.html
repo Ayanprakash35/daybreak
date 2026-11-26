@@ -60,21 +60,26 @@
       <p class="hint" id="lms-hint" hidden></p>
     </section>
 
-    <div class="grid-2">
-      <section class="card away">
-        <div class="sec-head"><h2>While you were away</h2></div>
-        <ol class="away-list" id="away"></ol>
+    <div class="grid-2 inboxes">
+      <section class="card inbox">
+        <div class="sec-head"><h2>Inbox <span class="sub">School</span></h2><span class="count" id="mail-meta-school"></span></div>
+        <div id="mail-school"></div>
       </section>
       <section class="card inbox">
-        <div class="sec-head"><h2>Inbox</h2><span class="count" id="mail-meta"></span></div>
-        <div id="mail"></div>
+        <div class="sec-head"><h2>Inbox <span class="sub">Personal</span></h2><span class="count" id="mail-meta-personal"></span></div>
+        <div id="mail-personal"></div>
       </section>
     </div>
+
+    <section class="card away">
+      <div class="sec-head"><h2>While you were away</h2></div>
+      <ol class="away-list" id="away"></ol>
+    </section>
 
     <div class="rule"></div>
     <main id="sections"></main>
 
-    <section class="videos-wrap" id="videos-wrap">
+    <section class="videos-wrap" id="videos-wrap" hidden>
       <div class="section-title">
         <span class="kicker">YouTube</span>
         <h2>New from your subscriptions</h2>
@@ -96,7 +101,12 @@
             <label>Cities for weather &amp; local news (comma-separated) <input name="city" maxlength="60" placeholder="e.g. Bengaluru, Varanasi"></label>
             <label>New edition every day at <input name="briefTime" type="time"></label>
             <label class="inline"><input name="autoOpen" type="checkbox"> Open it in my browser each morning</label>
-            <label>Extra YouTube channels <textarea name="youtubeChannels" rows="2" placeholder="Channel IDs or URLs containing UC…"></textarea></label>
+            <fieldset class="rules">
+              <legend>Not relevant — mail matching these never reaches the brief</legend>
+              <label>Senders (address or domain, one per line) <textarea name="ruleSenders" rows="3"></textarea></label>
+              <label>Words in the sender’s name <textarea name="ruleNames" rows="2"></textarea></label>
+              <label>Phrases in the subject <textarea name="ruleSubjects" rows="2"></textarea></label>
+            </fieldset>
             <button type="submit">Save</button>
           </form>
         </div>
