@@ -1,0 +1,19 @@
+{
+  "name": "daybreak",
+  "version": "1.0.0",
+  "description": "A daily edition of everything you missed: checklist, mail, calendar, news and YouTube in one page.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "demo": "DAYBREAK_DEMO=1 node server.js",
+    "brief": "node server.js --once"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "zod": "^4.6.7"
+  }
+}

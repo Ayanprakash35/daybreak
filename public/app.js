@@ -1,0 +1,390 @@
+// Morning Brief page. Renders /api/brief; to-dos and schoolwork save instantly.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeUrl = u => (/^(https?:|message:)/i.test(String(u || '')) ? String(u) : '');
+const link = (u, inner, cls = '') => safeUrl(u) ? `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener" class="${cls}">${inner}</a>` : inner;
+
+let data = null;
+let pollTimer = null;
+
+const SOURCE_LABEL = { gmail: 'Gmail', outlook: 'Outlook', calendar: 'Calendar', school: 'School', you: 'You', other: 'Brief', google: 'Google Calendar' };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  return res.json();
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
+function fmtTime(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function ago(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
+}
+function fmtDur(s) {
+  if (!s) return '';
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+}
+function dueLabel(due) {
+  if (!due) return { text: 'No date', cls: '' };
+  const d = new Date(due.length === 10 ? due + 'T23:59:00' : due);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const day = new Date(d); day.setHours(0, 0, 0, 0);
+  const n = Math.round((day - today) / 86400000);
+  if (n < 0) return { text: `${-n}d overdue`, cls: 'late' };
+  if (n === 0) return { text: 'Due today', cls: 'soon' };
+  if (n === 1) return { text: 'Tomorrow', cls: 'soon' };
+  if (n < 7) return { text: d.toLocaleDateString([], { weekday: 'long' }), cls: n <= 3 ? 'soon' : '' };
+  return { text: d.toLocaleDateString([], { day: 'numeric', month: 'short' }), cls: '' };
+}
+
+// ---------------------------------------------------------------- render
+function render() {
+  const b = data.brief;
+  document.body.classList.toggle('building', !!data.building);
+  renderDateline(b);
+  $('#greeting').textContent = b?.greeting || 'Good morning.';
+  $('#lead').textContent = b?.lead || (data.building ? 'Putting today’s edition together — this takes about a minute the first time…' : 'No edition yet. Hit “Refresh edition” below.');
+  renderWeather(b?.weather, b?.city);
+  renderTodos();
+  renderSchedule(b?.schedule || []);
+  renderSchool();
+  renderAway(b);
+  renderMail(b?.mail);
+  renderSections(b?.sections || []);
+  renderVideos(b?.videos || []);
+  renderSources();
+  renderMeta(b);
+  fillSettings();
+}
+
+function renderDateline(b) {
+  const now = new Date();
+  const city = b?.weather?.place?.split(',')[0] || b?.city || '';
+  $('#dateline').innerHTML = [
+    `<span><b>${esc(now.toLocaleDateString([], { weekday: 'long' }))}</b>, ${esc(now.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }))}</span>`,
+    city ? `<span>${esc(city)}</span>` : '',
+    b ? `<span>Edition at ${esc(fmtTime(b.generatedAt))}</span>` : '',
+    `<span>Issue No. <b>${String(b?.edition || 0).padStart(3, '0')}</b></span>`,
+  ].filter(Boolean).join('');
+}
+
+function renderWeather(w, city) {
+  const el = $('#weather');
+  if (!w) {
+    el.innerHTML = `<div class="w-place">Weather</div><p class="empty">${city ? 'Weather unavailable' : 'Add your city in Settings for weather and local news.'}</p>`;
+    return;
+  }
+  el.innerHTML = `
+    <div class="w-place">${esc(w.place)}</div>
+    <span class="w-icon" aria-hidden="true">${esc(w.icon)}</span>
+    <div class="w-temp">${esc(w.temp)}${esc(w.unit)}</div>
+    <div class="w-text">${esc(w.text)}</div>
+    <div class="w-sub">H ${esc(w.high)}° · L ${esc(w.low)}°${w.rain != null ? ` · ${esc(w.rain)}% rain` : ''}</div>
+    <div class="w-sub">Feels like ${esc(w.feels)}°</div>`;
+}
+
+function renderTodos() {
+  const list = data.tasks || [];
+  const open = list.filter(t => !t.done).length;
+  $('#todo-count').textContent = list.length ? `${open} left` : '';
+  document.title = open ? `(${open}) Morning Brief` : 'Morning Brief';
+  $('#todos').innerHTML = list.length ? list.map(t => `
+    <li class="check-item ${t.done ? 'done' : ''}" data-id="${esc(t.id)}">
+      <input type="checkbox" class="box" ${t.done ? 'checked' : ''} aria-label="Done: ${esc(t.text)}">
+      <div>
+        <div class="check-text">${link(t.link, esc(t.text))}</div>
+        <div class="check-meta">
+          <span class="chip ${t.priority === 'high' && !t.done ? 'high' : ''}">${esc(SOURCE_LABEL[t.source] || t.source)}</span>
+          ${t.detail ? `<span>${esc(t.detail)}</span>` : ''}
+          ${t.carriedDays ? `<span>· carried over ${t.carriedDays}d</span>` : ''}
+        </div>
+      </div>
+      <button class="x" title="Remove" aria-label="Remove">×</button>
+    </li>`).join('') : `<p class="empty">Nothing on your list yet.</p>`;
+}
+
+function renderSchedule(events) {
+  $('#event-count').textContent = events.length ? `${events.length} event${events.length > 1 ? 's' : ''}` : '';
+  const now = Date.now();
+  $('#schedule').innerHTML = events.length ? events.map(e => {
+    const start = Date.parse(e.start), end = Date.parse(e.end);
+    const cls = !e.allDay && end < now ? 'past' : (!e.allDay && start <= now && end > now ? 'now' : '');
+    const sub = [e.location, e.provider === 'outlook' ? 'Outlook' : e.provider === 'google' ? 'Google' : ''].filter(Boolean).join(' · ');
+    return `<li class="${cls}">
+      <span class="t">${e.allDay ? 'All day' : esc(fmtTime(e.start))}</span>
+      <div>
+        <div class="ev-title">${link(e.link, esc(e.title))}${safeUrl(e.meet) ? ` · ${link(e.meet, 'Join')}` : ''}</div>
+        ${sub ? `<div class="ev-sub">${esc(sub)}${e.allDay ? '' : ` · until ${esc(fmtTime(e.end))}`}</div>` : ''}
+        ${e.prep ? `<div class="prep">${esc(e.prep)}</div>` : ''}
+      </div></li>`;
+  }).join('') : `<p class="empty">${data.connections?.google?.connected || data.connections?.microsoft?.connected || data.demo ? 'Nothing scheduled today.' : 'Connect Google or Outlook to see your calendar.'}</p>`;
+}
+
+function renderSchool() {
+  const items = data.school || [];
+  const c = data.connections?.lms || {};
+  const open = items.filter(i => !i.done).length;
+  $('#school-meta').textContent = `${open} pending`;
+  $('#school').innerHTML = items.length ? items.map(i => {
+    const d = dueLabel(i.due);
+    return `<li class="check-item ${i.done ? 'done' : ''}" data-sid="${esc(i.id)}">
+      <input type="checkbox" class="box" ${i.done ? 'checked' : ''} aria-label="Done: ${esc(i.title)}">
+      <span class="kind ${esc(i.kind)}">${esc(i.kind)}</span>
+      <div><div class="check-text">${esc(i.title)}</div>
+        <div class="check-meta"><span class="subject">${esc(i.subject || '')}</span><span class="origin">${i.origin === 'lms' ? '· from LMS' : ''}</span></div></div>
+      <span class="due ${d.cls}">${esc(d.text)}</span>
+      ${i.origin === 'you' ? '<button class="x" title="Remove" aria-label="Remove">×</button>' : '<span></span>'}
+    </li>`;
+  }).join('') : `<p class="empty">No schoolwork tracked yet — add your IAs, EEs and tests above.</p>`;
+  const hint = $('#lms-hint');
+  if (!data.demo && c.installed && c.error) {
+    hint.hidden = false;
+    hint.innerHTML = `Indus LMS isn’t syncing: ${esc(c.error)}. Sign in once in Terminal with <code>cd ~/induslms-agent && .venv/bin/python lms.py login ${esc(c.account || 'you@indusschool.com')}</code>, then refresh.`;
+  } else if (!data.demo && !c.installed) {
+    hint.hidden = false;
+    hint.innerHTML = `Indus LMS sync needs <code>induslms-agent</code> at <code>${esc(c.dir)}</code>.`;
+  } else if (c.syncedAt) {
+    hint.hidden = false;
+    hint.textContent = `LMS synced ${ago(c.syncedAt)}.`;
+  } else hint.hidden = true;
+}
+
+function renderAway(b) {
+  const away = b?.away || [];
+  const lms = [...(b?.lms?.newResources || []).map(r => ({ headline: `New on the LMS: ${r.title}`, detail: r.teacher ? `Shared by ${r.teacher}` : '' }))];
+  const all = away.length ? away : lms;
+  $('#away').innerHTML = all.length ? all.slice(0, 6).map(a => `
+    <li><div><h4>${esc(a.headline)}</h4>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}
+    ${(a.links || []).filter(l => safeUrl(l.url)).length ? `<div class="srcs">${a.links.filter(l => safeUrl(l.url)).map(l => link(l.url, esc(l.label))).join('')}</div>` : ''}</div></li>`).join('')
+    : `<p class="empty">${b?.ai === false ? 'Recaps appear once Claude is connected (see SETUP.md).' : 'All quiet while you were away.'}</p>`;
+}
+
+function mailRow(m) {
+  return `<div class="mail-item">${link(m.link, `<span class="acct">${esc(m.provider === 'gmail' ? 'Gmail' : 'School')} · ${esc(ago(m.date))}</span><div class="from">${esc(m.from)}</div><div class="subj">${esc(m.subject)}</div>`)}<div class="line">${esc(m.line)}</div></div>`;
+}
+
+function renderMail(mail) {
+  const el = $('#mail');
+  if (!mail || (!mail.needsYou.length && !mail.fyi.length && !mail.newsletters.length)) {
+    const c = data.connections || {};
+    el.innerHTML = `<p class="empty">${c.google?.connected || c.microsoft?.connected ? 'Inbox zero since your last brief.' : 'Connect Gmail and Outlook (bottom of the page) to triage your inbox here.'}</p>`;
+    $('#mail-meta').textContent = '';
+    return;
+  }
+  $('#mail-meta').textContent = `${mail.needsYou.length} need you`;
+  const group = (title, list, max) => list.length ? `<div class="mail-group"><h4>${title}</h4>${list.slice(0, max).map(mailRow).join('')}${list.length > max ? `<details class="more"><summary>${list.length - max} more</summary>${list.slice(max).map(mailRow).join('')}</details>` : ''}</div>` : '';
+  el.innerHTML = group('Needs you', mail.needsYou, 6) + group('Worth knowing', mail.fyi, 4) + group('Newsletters', mail.newsletters, 2);
+}
+
+function storyHtml(s, lead) {
+  const img = s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  const srcs = `<div class="srcs">${s.sources.filter(x => safeUrl(x.url)).map(x => link(x.url, esc(x.name))).join('')}${s.published ? `<span>${esc(ago(s.published))}</span>` : ''}</div>`;
+  const first = s.sources.find(x => safeUrl(x.url))?.url;
+  if (lead) return `<article class="story-lead">${link(first, img)}<h3>${link(first, esc(s.headline))}</h3><p>${esc(s.summary)}</p>${srcs}</article>`;
+  return `<article class="story ${img ? '' : 'noimg'}">${img ? link(first, img) : ''}<div><h3>${link(first, esc(s.headline))}</h3><p>${esc(s.summary)}</p>${srcs}</div></article>`;
+}
+
+function sectionHtml(sec) {
+  const st = sec.stories || [];
+  let body;
+  if (sec.local && !data.brief?.city) {
+    body = `<form class="local-form" data-local><input name="city" placeholder="Which city should local news cover?"><button>Save</button></form>`;
+  } else if (!st.length) {
+    body = `<p class="empty">${esc(sec.error || 'No new stories since your last brief.')}</p>`;
+  } else {
+    body = `<div class="stories">${storyHtml(st[0], true)}${st.length > 1 ? `<div class="story-side">${st.slice(1, 5).map(s => storyHtml(s, false)).join('')}</div>` : ''}</div>`;
+  }
+  return `<section class="news-section" id="sec-${esc(sec.id)}">
+    <div class="section-title"><span class="kicker">${esc(sec.kicker || '')}</span><h2>${esc(sec.title)}${sec.local && data.brief?.city ? ` — ${esc(data.brief.city)}` : ''}</h2></div>
+    ${sec.recap ? `<p class="recap">${esc(sec.recap)}</p>` : ''}${body}</section>`;
+}
+
+function renderSections(sections) {
+  const news = sections.filter(s => !s.sport);
+  const sport = sections.filter(s => s.sport);
+  $('#sections').innerHTML = (sections.length ? '' : '<div class="skeleton"></div><div class="skeleton"></div>') +
+    news.map(sectionHtml).join('') +
+    (sport.length ? `<div class="section-title"><span class="kicker">Sport</span><h2>Recaps</h2></div><div class="sports">${sport.map(s => sectionHtml({ ...s, kicker: '' })).join('')}</div>` : '');
+}
+
+function renderVideos(videos) {
+  const wrap = $('#videos-wrap');
+  const c = data.connections?.google || {};
+  if (!videos.length) {
+    $('#videos').innerHTML = `<p class="empty">${c.connected || data.demo ? 'No new uploads from your subscriptions since the last brief.' : 'Connect Google to see new videos from the channels you subscribe to.'}</p>`;
+    return;
+  }
+  wrap.hidden = false;
+  const sorted = [...videos].sort((a, b) => (!!b.pick - !!a.pick));
+  $('#videos').innerHTML = sorted.map(v => `
+    <article class="video">
+      ${link(v.link, `<div class="thumb"><img src="${esc(v.image)}" alt="" loading="lazy">${v.duration ? `<span class="dur">${esc(fmtDur(v.duration))}</span>` : ''}${v.pick ? '<span class="pick">Pick</span>' : ''}</div>`)}
+      <h3>${link(v.link, esc(v.title))}</h3>
+      <div class="ch">${esc(v.channel)} · ${esc(ago(v.published))}</div>
+      ${v.pick ? `<div class="why">${esc(v.pick)}</div>` : ''}
+    </article>`).join('');
+}
+
+function renderSources() {
+  const c = data.connections || {};
+  const st = data.brief?.status || {};
+  const row = (name, s, note, action = '') => `<li><span class="st ${s}"></span><span class="nm">${esc(name)}</span><span class="note">${esc(note)}</span>${action}</li>`;
+  const stateOf = k => st[k]?.state || 'off';
+  const noteOf = (k, fallback) => st[k]?.state === 'error' ? st[k].error : st[k]?.note || (st[k]?.count != null ? `${st[k].count} items` : fallback);
+  const g = c.google || {}, m = c.microsoft || {};
+  const gAction = g.connected ? `<a class="btn" href="#" data-disconnect="google">Disconnect</a>` : `<a class="btn" href="/auth/google/start">Connect</a>`;
+  const mAction = m.connected ? `<a class="btn" href="#" data-disconnect="microsoft">Disconnect</a>` : `<a class="btn" href="/auth/microsoft/start">Connect</a>`;
+  const rows = [
+    row(`Google — ${g.account || g.expected || 'Gmail, Calendar, YouTube'}`, g.connected ? (stateOf('gmail') === 'error' ? 'error' : 'ok') : 'off',
+      g.connected ? noteOf('gmail', 'connected') : g.configured ? 'Not connected' : 'Needs a Google client ID (SETUP.md)', gAction),
+    row(`Outlook — ${m.account || m.expected || 'school mail & calendar'}`, m.connected ? stateOf('outlook') : (stateOf('outlook') === 'ok' ? 'ok' : 'off'),
+      m.connected ? noteOf('outlook', 'connected') : stateOf('outlook') === 'ok' ? `Via Apple Mail. ${noteOf('outlook', '')}` : m.configured ? 'Not connected' : 'Needs a Microsoft client ID (SETUP.md)', mAction),
+    row('Indus LMS', c.lms?.error ? 'error' : c.lms?.syncedAt ? 'ok' : 'off', c.lms?.error || (c.lms?.syncedAt ? `synced ${ago(c.lms.syncedAt)}` : 'not synced yet')),
+    row('YouTube uploads', stateOf('youtube'), noteOf('youtube', '')),
+    row('Claude (summaries & to-dos)', data.brief?.ai ? 'ok' : (c.ai?.available ? 'error' : 'off'), data.brief?.ai ? 'writing this edition' : (data.brief?.aiError || 'Add ANTHROPIC_API_KEY to .env')),
+    row('News & sport', Object.keys(st).filter(k => k.startsWith('news:')).some(k => st[k].state === 'error') ? 'error' : 'ok',
+      Object.keys(st).filter(k => k.startsWith('news:')).map(k => `${k.slice(5)} ${st[k].count ?? '×'}`).join(' · ')),
+  ];
+  $('#sources').innerHTML = rows.join('');
+}
+
+function renderMeta(b) {
+  $('#meta').innerHTML = b
+    ? `Issue ${esc(b.edition)} · written ${esc(new Date(b.generatedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} by ${b.ai ? 'Claude' : 'simple rules'}. Covers everything since ${esc(new Date(b.since).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}.`
+    : 'No edition yet.';
+  $('#refresh').disabled = !!data.building;
+  $('#refresh').textContent = data.building ? 'Writing edition…' : 'Refresh edition';
+}
+
+let settingsFilled = false;
+function fillSettings() {
+  if (settingsFilled || !data.config) return;
+  const f = $('#settings');
+  for (const k of ['name', 'city', 'briefTime', 'youtubeChannels']) if (f[k]) f[k].value = data.config[k] || '';
+  settingsFilled = true;
+}
+
+// ---------------------------------------------------------------- actions
+async function load() {
+  data = await api('/api/brief');
+  render();
+  clearTimeout(pollTimer);
+  if (data.building) pollTimer = setTimeout(load, 4000);
+}
+
+document.addEventListener('change', async e => {
+  if (!e.target.classList.contains('box')) return;
+  const li = e.target.closest('li');
+  const done = e.target.checked;
+  li.classList.toggle('done', done);
+  if (data.demo) return;
+  try {
+    if (li.dataset.id) await api(`/api/tasks/${encodeURIComponent(li.dataset.id)}`, { method: 'PATCH', body: { done } });
+    if (li.dataset.sid) await api(`/api/school/${encodeURIComponent(li.dataset.sid)}`, { method: 'PATCH', body: { done } });
+    const fresh = await api('/api/brief');
+    data.tasks = fresh.tasks; data.school = fresh.school;
+    renderTodos(); renderSchool();
+  } catch (err) { toast(err.message); }
+});
+
+document.addEventListener('click', async e => {
+  const x = e.target.closest('.x');
+  if (x) {
+    const li = x.closest('li');
+    if (data.demo) { li.remove(); return; }
+    if (li.dataset.id) await api(`/api/tasks/${encodeURIComponent(li.dataset.id)}`, { method: 'DELETE' });
+    if (li.dataset.sid) await api(`/api/school/${encodeURIComponent(li.dataset.sid)}`, { method: 'DELETE' });
+    return load();
+  }
+  const dc = e.target.closest('[data-disconnect]');
+  if (dc) {
+    e.preventDefault();
+    if (!confirm(`Disconnect ${dc.dataset.disconnect}? You can reconnect any time.`)) return;
+    await api(`/api/disconnect/${dc.dataset.disconnect}`, { method: 'POST' });
+    return load();
+  }
+});
+
+$('#add-todo').addEventListener('submit', async e => {
+  e.preventDefault();
+  const input = $('#todo-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  if (data.demo) { data.tasks.push({ id: 'n' + Date.now(), text, source: 'you', done: false }); return renderTodos(); }
+  await api('/api/tasks', { method: 'POST', body: { text } });
+  data.tasks = (await api('/api/brief')).tasks;
+  renderTodos();
+});
+
+$('#add-school-toggle').addEventListener('click', () => {
+  const f = $('#school-form');
+  f.hidden = !f.hidden;
+  if (!f.hidden) f.what.focus();
+});
+
+$('#school-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  const body = { title: f.what.value, subject: f.subject.value, kind: f.kind.value, due: f.due.value || null };
+  if (data.demo) { data.school.push({ ...body, id: 'm' + Date.now(), origin: 'you' }); f.reset(); return renderSchool(); }
+  await api('/api/school', { method: 'POST', body });
+  f.reset();
+  data.school = (await api('/api/brief')).school;
+  renderSchool();
+  toast('Added to schoolwork');
+});
+
+$('#settings').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  const before = data.config?.city;
+  data.config = await api('/api/config', { method: 'POST', body: { name: f.name.value, city: f.city.value, briefTime: f.briefTime.value || '07:00', youtubeChannels: f.youtubeChannels.value } });
+  toast('Settings saved');
+  if (before !== data.config.city) refresh();
+});
+
+document.addEventListener('submit', async e => {
+  if (!e.target.matches('[data-local]')) return;
+  e.preventDefault();
+  const city = e.target.city.value.trim();
+  if (!city) return;
+  await api('/api/config', { method: 'POST', body: { city } });
+  settingsFilled = false;
+  refresh();
+});
+
+async function refresh() {
+  await api('/api/refresh', { method: 'POST' });
+  data.building = true;
+  render();
+  setTimeout(load, 1500);
+}
+$('#refresh').addEventListener('click', refresh);
+
+if (new URLSearchParams(location.search).get('connected')) {
+  toast(`Connected ${new URLSearchParams(location.search).get('connected')} — rebuilding your edition`);
+  history.replaceState(null, '', '/');
+}
+
+// Keep "now" markers and the tab count fresh if the tab stays open all day.
+setInterval(() => { if (data && !data.building) renderSchedule(data.brief?.schedule || []); }, 5 * 60 * 1000);
+// Pick up the scheduled morning edition if the page is left open overnight.
+setInterval(async () => {
+  const fresh = await api('/api/brief').catch(() => null);
+  if (fresh && fresh.brief?.edition !== data?.brief?.edition) { data = fresh; render(); }
+}, 10 * 60 * 1000);
+
+load().catch(err => { $('#lead').textContent = `Couldn’t reach the Daybreak server: ${err.message}`; });

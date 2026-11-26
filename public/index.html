@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morning Brief</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="paper">
+    <header class="masthead">
+      <div class="dateline" id="dateline"><span>—</span></div>
+      <h1 class="title">Morning <em>Brief</em></h1>
+      <p class="tagline">A daily edition of everything you may have missed</p>
+      <div class="rule double"></div>
+    </header>
+
+    <section class="opening">
+      <div class="lead-col">
+        <p class="greeting" id="greeting">Good morning.</p>
+        <p class="lead" id="lead">Putting today’s edition together…</p>
+      </div>
+      <aside class="weather" id="weather"></aside>
+    </section>
+
+    <div class="grid-2 top-row">
+      <section class="card todos" id="todos-card">
+        <div class="sec-head"><h2>To-dos</h2><span class="count" id="todo-count"></span></div>
+        <ul class="checklist" id="todos"></ul>
+        <form class="add-row" id="add-todo" autocomplete="off">
+          <span class="plus">+</span><input id="todo-input" placeholder="Add a to-do" maxlength="200">
+        </form>
+      </section>
+
+      <section class="card today">
+        <div class="sec-head"><h2>Today</h2><span class="count" id="event-count"></span></div>
+        <ol class="timeline" id="schedule"></ol>
+      </section>
+    </div>
+
+    <section class="card school" id="school-card">
+      <div class="sec-head">
+        <h2>Schoolwork</h2>
+        <span class="count" id="school-meta"></span>
+        <button class="ghost small" id="add-school-toggle" type="button">+ Add IA, EE, test…</button>
+      </div>
+      <form class="school-form" id="school-form" hidden autocomplete="off">
+        <input name="what" placeholder="What is it? e.g. Physics IA — full draft" required maxlength="200">
+        <input name="subject" placeholder="Subject" maxlength="80">
+        <select name="kind">
+          <option>IA</option><option>EE</option><option>TOK</option><option>CAS</option><option>Test</option>
+          <option>Homework</option><option>Project</option><option>Task</option>
+        </select>
+        <input name="due" type="date">
+        <button type="submit">Add</button>
+      </form>
+      <ul class="school-list" id="school"></ul>
+      <p class="hint" id="lms-hint" hidden></p>
+    </section>
+
+    <div class="grid-2">
+      <section class="card away">
+        <div class="sec-head"><h2>While you were away</h2></div>
+        <ol class="away-list" id="away"></ol>
+      </section>
+      <section class="card inbox">
+        <div class="sec-head"><h2>Inbox</h2><span class="count" id="mail-meta"></span></div>
+        <div id="mail"></div>
+      </section>
+    </div>
+
+    <div class="rule"></div>
+    <main id="sections"></main>
+
+    <section class="videos-wrap" id="videos-wrap">
+      <div class="section-title">
+        <span class="kicker">YouTube</span>
+        <h2>New from your subscriptions</h2>
+      </div>
+      <div class="videos" id="videos"></div>
+    </section>
+
+    <footer class="colophon">
+      <div class="rule double"></div>
+      <div class="colophon-grid">
+        <div>
+          <h3>Sources</h3>
+          <ul class="sources" id="sources"></ul>
+        </div>
+        <div>
+          <h3>Settings</h3>
+          <form id="settings" class="settings" autocomplete="off">
+            <label>Your name <input name="name" maxlength="40"></label>
+            <label>City (weather &amp; local news) <input name="city" maxlength="60" placeholder="e.g. Bengaluru"></label>
+            <label>New edition every day at <input name="briefTime" type="time"></label>
+            <label>Extra YouTube channels <textarea name="youtubeChannels" rows="2" placeholder="Channel IDs or URLs containing UC…"></textarea></label>
+            <button type="submit">Save</button>
+          </form>
+        </div>
+        <div class="edition-meta">
+          <h3>This edition</h3>
+          <p id="meta"></p>
+          <button id="refresh" type="button">Refresh edition</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

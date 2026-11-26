@@ -1,0 +1,72 @@
+# Daybreak: Morning Brief
+
+**A daily edition of everything you may have missed.** It's one page, written fresh every morning, with a checklist for the day, your mail and calendar, your schoolwork, news, sport and new videos from the channels you follow.
+
+It's inspired by the Morning Brief in the Dia browser, but it runs on your own Mac, is free, and covers more ground.
+
+![Morning Brief — light](docs/screenshot.png)
+
+<details>
+<summary>Dark mode</summary>
+
+![Morning Brief — dark](docs/screenshot-dark.png)
+</details>
+
+## What's in an edition
+
+| Section | What it shows | Source |
+|---|---|---|
+| **To-dos** | A checklist you tick off through the day. Items come from your mail, calendar and deadlines, plus anything you add. Unfinished items carry over, and the browser tab shows how many are left. | Claude reads your mail, calendar and deadlines and writes the list |
+| **Today** | Your calendar with a one-line prep note for each event | Google Calendar, Outlook |
+| **Schoolwork** | Pending assignments, plus your own IAs, EEs, TOK, CAS work and tests with due dates | Indus LMS (via [induslms-agent](https://github.com/StrangeSid/induslms-agent)) + manual |
+| **While you were away** | What happened since your last brief | Mail, school, calendar |
+| **Inbox** | Gmail and Outlook sorted into *Needs you*, *Worth knowing* and *Newsletters* | Gmail API, Microsoft Graph (or Apple Mail) |
+| **News** | World, India, Local and Economy & Markets, with images, short summaries and links to every source | BBC, Times of India, The Hindu, The Economist, Bing News |
+| **Sport** | Tennis and Formula 1 recaps | BBC Sport, ESPN, Formula1.com |
+| **YouTube** | New uploads from your subscriptions, with lengths and a few picks | YouTube Data API + channel feeds |
+| **Weather** | Today's forecast for your city | Open-Meteo |
+
+News, sport and weather work with no setup at all. Each account you connect switches on another section. Without an Anthropic API key, simple rules sort the mail and the news headlines appear as published, with no rewrites.
+
+## Quick start
+
+```bash
+git clone https://github.com/Ayanprakash35/daybreak.git
+cd daybreak
+npm install
+npm start          # → http://localhost:4242
+```
+
+To see the full layout with sample mail and schoolwork before connecting anything, run `npm run demo`.
+
+To connect Claude, Gmail, Google Calendar, YouTube, Outlook and the LMS, and to have it run every morning, follow **[SETUP.md](SETUP.md)**.
+
+## How it works
+
+```
+ Gmail ─┐  Outlook ─┐  Calendars ─┐  Indus LMS ─┐  RSS / Bing News ─┐  YouTube ─┐
+        └───────────┴──────────────┴─────────────┴──────────────────┴───────────┘
+                                         │  gathered in parallel at 07:00
+                                         ▼
+                        Claude (structured output) writes the edition:
+                to-dos · mail triage · recaps · story summaries · video picks
+                                         │
+                                         ▼
+                     data/brief.json  →  http://localhost:4242
+```
+
+- **Node 20+**. Apart from the Anthropic SDK and `zod`, it has no dependencies.
+- `server.js`: the local server, sign-in flows, and the daily schedule.
+- `lib/brief.js`: gathers every source and saves the edition.
+- `lib/ai.js`: the editor prompt and output schema, with a plain-rules fallback.
+- `lib/feeds.js`: news, sport, YouTube and weather.
+- `public/`: the page (plain HTML, CSS and JS).
+- `config.json` (created on first run): your sections, feeds, city and time. Add any RSS feed or Bing News search as a section.
+
+## Privacy
+
+Everything runs on your machine and the server listens only on `127.0.0.1`. Sign-in tokens, your to-dos and your schoolwork stay in `data/`, and `.env`, `config.json` and `data/` are git-ignored. When Claude is switched on, the Anthropic API receives the subjects and short previews of your mail, event titles, headlines and video titles. Full email bodies are never sent.
+
+## License
+
+MIT

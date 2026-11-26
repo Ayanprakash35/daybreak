@@ -1,0 +1,168 @@
+// Daybreak — local morning brief server. http://localhost:4242
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { ROOT, loadConfig, saveConfig } from './lib/config.js';
+import { tasks, school, state, localDate } from './lib/store.js';
+import { google } from './lib/google.js';
+import { microsoft } from './lib/microsoft.js';
+import { lmsAvailable, lmsAgentDir } from './lib/lms.js';
+import { aiAvailable } from './lib/ai.js';
+import { buildBrief, currentBrief, isBuilding } from './lib/brief.js';
+import { demoBrief } from './lib/demo.js';
+
+const DEMO = !!process.env.DAYBREAK_DEMO;
+const cfg0 = loadConfig();
+const PORT = Number(process.env.PORT || cfg0.port || 4242);
+const BASE = `http://localhost:${PORT}`;
+const PUB = path.join(ROOT, 'public');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const oauthStates = new Map();
+
+function send(res, code, body, type = 'application/json') {
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+}
+
+async function readBody(req) {
+  let s = '';
+  for await (const c of req) { s += c; if (s.length > 1e6) throw new Error('too large'); }
+  return s ? JSON.parse(s) : {};
+}
+
+function connections() {
+  const cfg = loadConfig();
+  return {
+    google: { configured: google.configured(), connected: google.connected(), account: google.account(), expected: cfg.accounts?.google || '' },
+    microsoft: { configured: microsoft.configured(), connected: microsoft.connected(), account: microsoft.account(), expected: cfg.accounts?.school || '', appleMailFallback: cfg.appleMailFallback !== false },
+    lms: { installed: lmsAvailable(cfg), dir: lmsAgentDir(cfg), error: school.get().lmsError, syncedAt: school.get().lmsAt, account: cfg.accounts?.school || '' },
+    ai: { available: aiAvailable(), enabled: cfg.ai.enabled },
+  };
+}
+
+const routes = {
+  'GET /api/brief': async () => {
+    if (DEMO) return { brief: demoBrief(), tasks: demoBrief().tasks, school: demoBrief().school, building: false, connections: connections(), demo: true };
+    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), building: isBuilding(), connections: connections(), config: publicConfig() };
+  },
+  'POST /api/refresh': async () => {
+    if (DEMO) return { ok: true };
+    buildBrief('manual').catch(() => {});
+    return { ok: true, building: true };
+  },
+  'POST /api/tasks': async (req) => {
+    const b = await readBody(req);
+    if (!b.text?.trim()) throw Object.assign(new Error('text required'), { code: 400 });
+    return tasks.add({ text: b.text.trim().slice(0, 200), detail: (b.detail || '').slice(0, 200), source: 'you' });
+  },
+  'PATCH /api/tasks/:id': async (req, id) => tasks.update(id, pick(await readBody(req), ['done', 'text'])) || { error: 'not found' },
+  'DELETE /api/tasks/:id': async (_req, id) => { tasks.remove(id); return { ok: true }; },
+  'POST /api/school': async (req) => {
+    const b = await readBody(req);
+    if (!b.title?.trim()) throw Object.assign(new Error('title required'), { code: 400 });
+    return school.add(b);
+  },
+  'PATCH /api/school/:id': async (req, id) => ({ ok: !!school.update(id, await readBody(req)) }),
+  'DELETE /api/school/:id': async (_req, id) => { school.remove(id); return { ok: true }; },
+  'GET /api/config': async () => publicConfig(),
+  'POST /api/config': async (req) => {
+    const b = await readBody(req);
+    const patch = pick(b, ['name', 'city', 'units', 'briefTime', 'market']);
+    if (b.youtubeChannels !== undefined) patch.youtube = { ...loadConfig().youtube, channels: String(b.youtubeChannels).split(/[\s,]+/).filter(Boolean).map(channelIdFrom).filter(Boolean) };
+    saveConfig(patch);
+    return publicConfig();
+  },
+  'POST /api/disconnect/:id': async (_req, id) => { if (id === 'google') google.disconnect(); if (id === 'microsoft') microsoft.disconnect(); return { ok: true }; },
+};
+
+function publicConfig() {
+  const c = loadConfig();
+  return { name: c.name, city: c.city, units: c.units, briefTime: c.briefTime, market: c.market, youtubeChannels: (c.youtube.channels || []).join('\n'), sections: c.sections.map(s => ({ id: s.id, title: s.title })) };
+}
+
+function channelIdFrom(s) {
+  const m = s.match(/(UC[\w-]{22})/);
+  return m ? m[1] : '';
+}
+
+function pick(o, keys) { return Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]])); }
+
+async function oauth(req, res, url) {
+  const [, , provider, step] = url.pathname.split('/'); // /auth/google/start
+  const p = provider === 'google' ? google : provider === 'microsoft' ? microsoft : null;
+  if (!p) return send(res, 404, 'unknown provider', 'text/plain');
+  const redirect = `${BASE}/auth/${provider}/callback`;
+  const cfg = loadConfig();
+  if (step === 'start') {
+    if (!p.configured()) return send(res, 400, `<p>Add ${provider === 'google' ? 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET' : 'MS_CLIENT_ID'} to daybreak/.env first — see SETUP.md.</p><a href="/">Back</a>`, 'text/html');
+    const st = crypto.randomBytes(16).toString('hex');
+    oauthStates.set(st, Date.now());
+    const hint = provider === 'google' ? cfg.accounts?.google : cfg.accounts?.school;
+    res.writeHead(302, { Location: p.authUrl(redirect, st, hint) });
+    return res.end();
+  }
+  if (step === 'callback') {
+    const st = url.searchParams.get('state');
+    if (!oauthStates.has(st)) return send(res, 400, 'Sign-in expired, try again. <a href="/">Back</a>', 'text/html');
+    oauthStates.delete(st);
+    const err = url.searchParams.get('error_description') || url.searchParams.get('error');
+    if (err) return send(res, 400, `<p>Sign-in failed: ${escapeHtml(err)}</p><a href="/">Back</a>`, 'text/html');
+    try {
+      await p.exchange(url.searchParams.get('code'), redirect, st);
+      buildBrief(`connected ${provider}`).catch(() => {});
+      res.writeHead(302, { Location: '/?connected=' + provider });
+      return res.end();
+    } catch (e) {
+      return send(res, 500, `<p>Couldn't finish sign-in: ${escapeHtml(e.message)}</p><a href="/">Back</a>`, 'text/html');
+    }
+  }
+  send(res, 404, 'not found', 'text/plain');
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, BASE);
+  try {
+    if (url.pathname.startsWith('/auth/')) return await oauth(req, res, url);
+    if (url.pathname.startsWith('/api/')) {
+      const parts = url.pathname.split('/');
+      let handler = routes[`${req.method} ${url.pathname}`];
+      let id;
+      if (!handler && parts.length === 4) { handler = routes[`${req.method} /api/${parts[2]}/:id`]; id = decodeURIComponent(parts[3]); }
+      if (!handler) return send(res, 404, { error: 'not found' });
+      // only accept writes from our own page
+      if (req.method !== 'GET' && req.headers.origin && req.headers.origin !== BASE && req.headers.origin !== BASE.replace('localhost', '127.0.0.1')) return send(res, 403, { error: 'forbidden' });
+      return send(res, 200, await handler(req, id));
+    }
+    const file = path.join(PUB, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
+    if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'not found', 'text/plain');
+    send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || 'application/octet-stream');
+  } catch (e) {
+    send(res, e.code === 400 ? 400 : 500, { error: e.message });
+  }
+});
+
+// ---- schedule: build at briefTime every day, and on start if today's is missing
+function scheduleNext() {
+  const [h, m] = (loadConfig().briefTime || '07:00').split(':').map(Number);
+  const next = new Date(); next.setHours(h, m, 0, 0);
+  if (next <= new Date()) next.setDate(next.getDate() + 1);
+  setTimeout(() => { buildBrief('scheduled').catch(() => {}).finally(scheduleNext); }, next - Date.now());
+  console.log(`[schedule] next edition at ${next.toLocaleString()}`);
+}
+
+if (process.argv.includes('--once')) {
+  await buildBrief('cli');
+  process.exit(0);
+}
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Daybreak running at ${BASE}${DEMO ? ' (demo mode)' : ''}`);
+  if (DEMO) return;
+  const b = currentBrief();
+  if (!b || b.date !== localDate()) buildBrief('startup').catch(() => {});
+  scheduleNext();
+});
+void state;
