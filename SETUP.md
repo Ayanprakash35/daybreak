@@ -99,3 +99,13 @@ If the app lives inside Downloads, Documents or Desktop, macOS may ask whether *
 ## Privacy
 
 Everything runs on your Mac. OAuth tokens and your lists are kept in `data/` (git-ignored), and the server only listens on `127.0.0.1`. When Claude is enabled, the edition's raw material is sent to the Anthropic API to be written up: subjects and short previews of mail, event titles, headlines and video titles. Full email bodies are never sent.
+
+## Keeping keys off GitHub
+
+Your keys live only in `.env`, and your tokens and lists only in `data/`. Both are git-ignored. If you fork this or commit changes, run this once:
+
+```bash
+scripts/install-hooks.sh
+```
+
+From then on, git refuses any commit that stages `.env`, `config.json` or `data/`, or anything that looks like an API key or token.
