@@ -74,7 +74,7 @@ const routes = {
     if ('autoOpen' in b) patch.autoOpen = !!b.autoOpen;
     if (b.mailRules) {
       const lines = v => String(v || '').split(/\n|,/).map(s => s.trim()).filter(Boolean);
-      patch.mail = { ignoreSenders: lines(b.mailRules.senders).map(s => s.toLowerCase()), ignoreNames: lines(b.mailRules.names), ignoreSubjects: lines(b.mailRules.subjects) };
+      patch.mail = { ignoreSenders: lines(b.mailRules.senders).map(s => s.toLowerCase()), ignoreNames: lines(b.mailRules.names), ignoreSubjects: lines(b.mailRules.subjects), hidePromotions: b.mailRules.hidePromotions !== false };
     }
     if (b.youtubeChannels !== undefined) patch.youtube = { ...loadConfig().youtube, channels: String(b.youtubeChannels).split(/[\s,]+/).filter(Boolean).map(channelIdFrom).filter(Boolean) };
     saveConfig(patch);
@@ -95,7 +95,7 @@ const routes = {
 
 function publicConfig() {
   const c = loadConfig();
-  return { name: c.name, autoOpen: c.autoOpen !== false, city: c.city, units: c.units, briefTime: c.briefTime, market: c.market, youtubeChannels: (c.youtube.channels || []).join('\n'), mailRules: (r => ({ senders: r.ignoreSenders.join('\n'), names: r.ignoreNames.join('\n'), subjects: r.ignoreSubjects.join('\n') }))(mailRules(c)), sections: c.sections.map(s => ({ id: s.id, title: s.title })) };
+  return { name: c.name, autoOpen: c.autoOpen !== false, city: c.city, units: c.units, briefTime: c.briefTime, market: c.market, youtubeChannels: (c.youtube.channels || []).join('\n'), mailRules: (r => ({ senders: r.ignoreSenders.join('\n'), names: r.ignoreNames.join('\n'), subjects: r.ignoreSubjects.join('\n'), hidePromotions: r.hidePromotions }))(mailRules(c)), sections: c.sections.map(s => ({ id: s.id, title: s.title })) };
 }
 
 function channelIdFrom(s) {

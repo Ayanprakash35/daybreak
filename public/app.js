@@ -323,6 +323,7 @@ function fillSettings() {
   for (const k of ['name', 'city', 'briefTime']) if (f[k]) f[k].value = data.config[k] || '';
   const r = data.config.mailRules || {};
   f.ruleSenders.value = r.senders || ''; f.ruleNames.value = r.names || ''; f.ruleSubjects.value = r.subjects || '';
+  f.hidePromos.checked = r.hidePromotions !== false;
   f.autoOpen.checked = data.config.autoOpen !== false;
   settingsFilled = true;
 }
@@ -416,7 +417,7 @@ $('#settings').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
   const before = data.config?.city;
-  data.config = await api('/api/config', { method: 'POST', body: { name: f.name.value, city: f.city.value, briefTime: f.briefTime.value || '06:30', autoOpen: f.autoOpen.checked, mailRules: { senders: f.ruleSenders.value, names: f.ruleNames.value, subjects: f.ruleSubjects.value } } });
+  data.config = await api('/api/config', { method: 'POST', body: { name: f.name.value, city: f.city.value, briefTime: f.briefTime.value || '06:30', autoOpen: f.autoOpen.checked, mailRules: { senders: f.ruleSenders.value, names: f.ruleNames.value, subjects: f.ruleSubjects.value, hidePromotions: f.hidePromos.checked } } });
   toast('Settings saved');
   if (before !== data.config.city) refresh();
 });
