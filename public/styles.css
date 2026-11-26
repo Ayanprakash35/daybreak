@@ -60,6 +60,7 @@ img { display: block; max-width: 100%; }
 .weather .w-icon { font-size: 30px; float: right; }
 .weather .w-text { font-weight: 600; margin-top: 6px; }
 .weather .w-sub { color: var(--ink-3); font-size: 13px; }
+.weather .w-gap { height: 1px; background: var(--rule); margin: 14px 0; }
 .weather .w-place { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 10px; }
 
 /* ---------- cards ---------- */
@@ -198,6 +199,7 @@ details.more summary { cursor: pointer; color: var(--ink-3); font-size: 13px; pa
 .sources a.btn { font-size: 12px; font-weight: 700; border: 1px solid var(--rule); border-radius: 7px; padding: 3px 8px; white-space: nowrap; }
 .settings { display: grid; gap: 10px; font-size: 13px; color: var(--ink-2); }
 .settings label { display: grid; gap: 4px; }
+.settings label.inline { display: flex; align-items: center; gap: 8px; }
 .settings button { justify-self: start; }
 .edition-meta p { font-size: 13px; color: var(--ink-2); }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 10px; font-size: 14px; box-shadow: var(--shadow); }

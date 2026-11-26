@@ -72,7 +72,7 @@ If Indus has blocked students from approving outside apps, Microsoft will say "N
 scripts/install-autostart.sh
 ```
 
-This starts Daybreak at login and keeps it running. A new edition is written at 07:00 (change it in Settings on the page). To make it open with your browser, set your homepage or new-tab page to `http://localhost:4242`. Undo with `scripts/install-autostart.sh --remove`.
+This starts Daybreak at login and keeps it running. At 07:00 (change it in Settings) it writes the new edition and **opens it in your default browser**. If your Mac is asleep at that time, it does this as soon as you wake it. You can turn the auto-open off in Settings. Undo with `scripts/install-autostart.sh --remove`.
 
 If the app lives inside Downloads, Documents or Desktop, macOS may ask whether **node** can access that folder. Click **Allow**.
 

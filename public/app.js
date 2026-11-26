@@ -71,7 +71,7 @@ function render() {
 
 function renderDateline(b) {
   const now = new Date();
-  const city = b?.weather?.place?.split(',')[0] || b?.city || '';
+  const city = b?.city || '';
   $('#dateline').innerHTML = [
     `<span><b>${esc(now.toLocaleDateString([], { weekday: 'long' }))}</b>, ${esc(now.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }))}</span>`,
     city ? `<span>${esc(city)}</span>` : '',
@@ -82,11 +82,19 @@ function renderDateline(b) {
 
 function renderWeather(w, city) {
   const el = $('#weather');
+  if (Array.isArray(w)) {
+    el.innerHTML = w.map(x => x.error ? `<div class="w-place">${esc(x.place)}</div><p class="empty">Weather unavailable</p>` : weatherHtml(x)).join('<div class="w-gap"></div>');
+    return;
+  }
   if (!w) {
     el.innerHTML = `<div class="w-place">Weather</div><p class="empty">${city ? 'Weather unavailable' : 'Add your city in Settings for weather and local news.'}</p>`;
     return;
   }
-  el.innerHTML = `
+  el.innerHTML = weatherHtml(w);
+}
+
+function weatherHtml(w) {
+  return `
     <div class="w-place">${esc(w.place)}</div>
     <span class="w-icon" aria-hidden="true">${esc(w.icon)}</span>
     <div class="w-temp">${esc(w.temp)}${esc(w.unit)}</div>
@@ -199,15 +207,15 @@ function storyHtml(s, lead) {
 function sectionHtml(sec) {
   const st = sec.stories || [];
   let body;
-  if (sec.local && !data.brief?.city) {
-    body = `<form class="local-form" data-local><input name="city" placeholder="Which city should local news cover?"><button>Save</button></form>`;
+  if (sec.local && !sec.city) {
+    body = `<form class="local-form" data-local><input name="city" placeholder="Which cities? e.g. Bengaluru, Varanasi"><button>Save</button></form>`;
   } else if (!st.length) {
     body = `<p class="empty">${esc(sec.error || 'No new stories since your last brief.')}</p>`;
   } else {
     body = `<div class="stories">${storyHtml(st[0], true)}${st.length > 1 ? `<div class="story-side">${st.slice(1, 5).map(s => storyHtml(s, false)).join('')}</div>` : ''}</div>`;
   }
   return `<section class="news-section" id="sec-${esc(sec.id)}">
-    <div class="section-title"><span class="kicker">${esc(sec.kicker || '')}</span><h2>${esc(sec.title)}${sec.local && data.brief?.city ? ` — ${esc(data.brief.city)}` : ''}</h2></div>
+    <div class="section-title"><span class="kicker">${esc(sec.kicker || '')}</span><h2>${esc(sec.title)}</h2></div>
     ${sec.recap ? `<p class="recap">${esc(sec.recap)}</p>` : ''}${body}</section>`;
 }
 
@@ -273,6 +281,7 @@ function fillSettings() {
   if (settingsFilled || !data.config) return;
   const f = $('#settings');
   for (const k of ['name', 'city', 'briefTime', 'youtubeChannels']) if (f[k]) f[k].value = data.config[k] || '';
+  f.autoOpen.checked = data.config.autoOpen !== false;
   settingsFilled = true;
 }
 
@@ -351,7 +360,7 @@ $('#settings').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
   const before = data.config?.city;
-  data.config = await api('/api/config', { method: 'POST', body: { name: f.name.value, city: f.city.value, briefTime: f.briefTime.value || '07:00', youtubeChannels: f.youtubeChannels.value } });
+  data.config = await api('/api/config', { method: 'POST', body: { name: f.name.value, city: f.city.value, briefTime: f.briefTime.value || '07:00', autoOpen: f.autoOpen.checked, youtubeChannels: f.youtubeChannels.value } });
   toast('Settings saved');
   if (before !== data.config.city) refresh();
 });

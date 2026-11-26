@@ -52,11 +52,11 @@ To connect Claude, Gmail, Google Calendar, YouTube, Outlook and the LMS, and to 
                 to-dos · mail triage · recaps · story summaries · video picks
                                          │
                                          ▼
-                     data/brief.json  →  http://localhost:4242
+                     data/brief.json  →  http://localhost:4242  (opens in your browser)
 ```
 
 - **Node 20+**. Apart from the Anthropic SDK and `zod`, it has no dependencies.
-- `server.js`: the local server, sign-in flows, and the daily schedule.
+- `server.js`: the local server, sign-in flows, and the daily schedule. It checks the wall clock each minute, so a sleeping Mac still gets its edition, opened in your browser, on wake.
 - `lib/brief.js`: gathers every source and saves the edition.
 - `lib/ai.js`: the editor prompt and output schema, with a plain-rules fallback.
 - `lib/feeds.js`: news, sport, YouTube and weather.

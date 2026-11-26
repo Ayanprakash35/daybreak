@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { ROOT, loadConfig, saveConfig } from './lib/config.js';
 import { tasks, school, state, localDate } from './lib/store.js';
 import { google } from './lib/google.js';
@@ -69,6 +70,7 @@ const routes = {
   'POST /api/config': async (req) => {
     const b = await readBody(req);
     const patch = pick(b, ['name', 'city', 'units', 'briefTime', 'market']);
+    if ('autoOpen' in b) patch.autoOpen = !!b.autoOpen;
     if (b.youtubeChannels !== undefined) patch.youtube = { ...loadConfig().youtube, channels: String(b.youtubeChannels).split(/[\s,]+/).filter(Boolean).map(channelIdFrom).filter(Boolean) };
     saveConfig(patch);
     return publicConfig();
@@ -78,7 +80,7 @@ const routes = {
 
 function publicConfig() {
   const c = loadConfig();
-  return { name: c.name, city: c.city, units: c.units, briefTime: c.briefTime, market: c.market, youtubeChannels: (c.youtube.channels || []).join('\n'), sections: c.sections.map(s => ({ id: s.id, title: s.title })) };
+  return { name: c.name, autoOpen: c.autoOpen !== false, city: c.city, units: c.units, briefTime: c.briefTime, market: c.market, youtubeChannels: (c.youtube.channels || []).join('\n'), sections: c.sections.map(s => ({ id: s.id, title: s.title })) };
 }
 
 function channelIdFrom(s) {
@@ -144,13 +146,36 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// ---- schedule: build at briefTime every day, and on start if today's is missing
-function scheduleNext() {
+// ---- schedule --------------------------------------------------------------
+// Checked every minute against the wall clock (timers stall while a Mac sleeps),
+// so a 07:00 edition still happens — and opens — when the lid opens at 08:30.
+function briefDue() {
   const [h, m] = (loadConfig().briefTime || '07:00').split(':').map(Number);
-  const next = new Date(); next.setHours(h, m, 0, 0);
-  if (next <= new Date()) next.setDate(next.getDate() + 1);
-  setTimeout(() => { buildBrief('scheduled').catch(() => {}).finally(scheduleNext); }, next - Date.now());
-  console.log(`[schedule] next edition at ${next.toLocaleString()}`);
+  const due = new Date(); due.setHours(h, m, 0, 0);
+  return new Date() >= due;
+}
+
+function openInBrowser() {
+  if (loadConfig().autoOpen === false || process.platform !== 'darwin') return;
+  execFile('open', [BASE], err => { if (err) console.error('[open]', err.message); });
+  state.set({ lastOpenedDate: localDate() });
+}
+
+let ticking = false;
+async function tick() {
+  if (ticking) return;
+  ticking = true;
+  try {
+    const st = state.get();
+    const today = localDate();
+    if (briefDue() && st.lastScheduledDate !== today) {
+      state.set({ lastScheduledDate: today });
+      const b = currentBrief();
+      // Rebuild unless an edition was already written after today's brief time.
+      if (!b || b.date !== today || b.reason !== 'scheduled') await buildBrief('scheduled').catch(() => {});
+    }
+    if (briefDue() && state.get().lastOpenedDate !== today && currentBrief()?.date === today) openInBrowser();
+  } finally { ticking = false; }
 }
 
 if (process.argv.includes('--once')) {
@@ -163,6 +188,7 @@ server.listen(PORT, '127.0.0.1', () => {
   if (DEMO) return;
   const b = currentBrief();
   if (!b || b.date !== localDate()) buildBrief('startup').catch(() => {});
-  scheduleNext();
+  setInterval(tick, 60 * 1000);
+  setTimeout(tick, 5000);
+  console.log(`[schedule] new edition daily at ${loadConfig().briefTime}, opened in your browser${loadConfig().autoOpen === false ? ' (auto-open off)' : ''}`);
 });
-void state;

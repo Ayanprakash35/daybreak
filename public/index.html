@@ -92,8 +92,9 @@
           <h3>Settings</h3>
           <form id="settings" class="settings" autocomplete="off">
             <label>Your name <input name="name" maxlength="40"></label>
-            <label>City (weather &amp; local news) <input name="city" maxlength="60" placeholder="e.g. Bengaluru"></label>
+            <label>Cities for weather &amp; local news (comma-separated) <input name="city" maxlength="60" placeholder="e.g. Bengaluru, Varanasi"></label>
             <label>New edition every day at <input name="briefTime" type="time"></label>
+            <label class="inline"><input name="autoOpen" type="checkbox"> Open it in my browser each morning</label>
             <label>Extra YouTube channels <textarea name="youtubeChannels" rows="2" placeholder="Channel IDs or URLs containing UC…"></textarea></label>
             <button type="submit">Save</button>
           </form>
