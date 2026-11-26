@@ -259,3 +259,7 @@ details.more summary { cursor: pointer; color: var(--ink-3); font-size: 13px; pa
   .dateline { justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.sv-title { font: 700 11px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin: 26px 0 0; padding-top: 14px; border-top: 1px solid var(--rule); }
+.section-videos { margin-top: 12px; }
+.building .greeting { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }

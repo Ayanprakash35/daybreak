@@ -174,24 +174,45 @@ function briefDue(leadMin = 0) {
 
 function openInBrowser() {
   if (loadConfig().autoOpen === false || process.platform !== 'darwin') return;
-  execFile('open', [BASE], err => { if (err) console.error('[open]', err.message); });
+  if (process.env.DAYBREAK_DRY_OPEN) console.log(`[open] (dry run) would open ${BASE}`);
+  else execFile('open', [BASE], err => { if (err) console.error('[open]', err.message); });
+  console.log(`[open] opened at ${new Date().toLocaleTimeString()}${isBuilding() ? ' while still writing' : ''}`);
   state.set({ lastOpenedDate: localDate() });
 }
 
 let ticking = false;
+// Right after waking, Wi-Fi can take a few seconds; don't build an empty edition.
+async function online() {
+  try { await fetch('https://www.gstatic.com/generate_204', { signal: AbortSignal.timeout(5000) }); return true; } catch { return false; }
+}
+
+function failedSources(b) {
+  return Object.entries(b?.status || {}).filter(([k, v]) => k !== 'lms' && v.state === 'error').length;
+}
+
 async function tick() {
   if (ticking) return;
   ticking = true;
   try {
     const st = state.get();
     const today = localDate();
+    // 1. Start the day's edition (a few minutes before brief time, or on wake if later).
     if (briefDue(BUILD_LEAD_MIN) && st.lastScheduledDate !== today) {
-      state.set({ lastScheduledDate: today });
-      const b = currentBrief();
-      // Rebuild unless an edition was already written after today's brief time.
-      if (!b || b.date !== today || b.reason !== 'scheduled') await buildBrief('scheduled').catch(() => {});
+      if (!(await online())) return; // try again next minute
+      state.set({ lastScheduledDate: today, retryAt: null });
+      buildBrief('scheduled')
+        .then(b => { if (failedSources(b) >= 2) state.set({ retryAt: Date.now() + 10 * 60 * 1000 }); })
+        .catch(() => state.set({ retryAt: Date.now() + 10 * 60 * 1000 }));
     }
-    if (briefDue() && state.get().lastOpenedDate !== today && currentBrief()?.date === today) openInBrowser();
+    // 2. Open it at brief time — straight away, even while it's still being written;
+    //    the page shows "Writing today's edition…" and swaps itself in when ready.
+    if (briefDue() && state.get().lastOpenedDate !== today && (isBuilding() || currentBrief()?.date === today)) openInBrowser();
+    // 3. If several sources failed (e.g. no network yet), rebuild once a bit later.
+    const retryAt = state.get().retryAt;
+    if (retryAt && Date.now() >= retryAt && !isBuilding() && (await online())) {
+      state.set({ retryAt: null });
+      buildBrief('retry').catch(() => {});
+    }
   } finally { ticking = false; }
 }
 

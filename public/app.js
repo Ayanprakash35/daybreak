@@ -54,7 +54,9 @@ function render() {
   const b = data.brief;
   document.body.classList.toggle('building', !!data.building);
   renderDateline(b);
-  $('#greeting').textContent = b?.greeting || 'Good morning.';
+  const stale = b && b.date !== new Date().toLocaleDateString('en-CA');
+  $('#greeting').textContent = data.building ? 'Writing today’s edition… (this updates by itself in a few minutes)' : (b?.greeting || 'Good morning.');
+  document.body.classList.toggle('stale', !!(data.building && stale));
   $('#lead').textContent = b?.lead || (data.building ? 'Putting today’s edition together — this takes about a minute the first time…' : 'No edition yet. Hit “Refresh edition” below.');
   renderWeather(b?.weather, b?.city);
   renderTodos();
@@ -239,7 +241,17 @@ function sectionHtml(sec) {
   }
   return `<section class="news-section" id="sec-${esc(sec.id)}">
     <div class="section-title"><span class="kicker">${esc(sec.kicker || '')}</span><h2>${esc(sec.title)}</h2></div>
-    ${sec.recap ? `<p class="recap">${esc(sec.recap)}</p>` : ''}${body}</section>`;
+    ${sec.recap ? `<p class="recap">${esc(sec.recap)}</p>` : ''}${body}${sectionVideos(sec.videos)}</section>`;
+}
+
+function sectionVideos(videos) {
+  if (!videos?.length) return '';
+  return `<h3 class="sv-title">New videos</h3><div class="videos section-videos">${videos.map(v => `
+    <article class="video">
+      ${link(v.link, `<div class="thumb"><img src="${esc(v.image)}" alt="" loading="lazy">${v.duration ? `<span class="dur">${esc(fmtDur(v.duration))}</span>` : ''}</div>`)}
+      <h3>${link(v.link, esc(v.title))}</h3>
+      <div class="ch">${esc(v.channel)} · ${esc(ago(v.published))}</div>
+    </article>`).join('')}</div>`;
 }
 
 function renderSections(sections) {
