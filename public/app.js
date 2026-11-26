@@ -176,7 +176,7 @@ function renderAway(b) {
   $('#away').innerHTML = all.length ? all.slice(0, 6).map(a => `
     <li><div><h4>${esc(a.headline)}</h4>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}
     ${(a.links || []).filter(l => safeUrl(l.url)).length ? `<div class="srcs">${a.links.filter(l => safeUrl(l.url)).map(l => link(l.url, esc(l.label))).join('')}</div>` : ''}</div></li>`).join('')
-    : `<p class="empty">${b?.ai === false ? 'Recaps appear once Claude is connected (see SETUP.md).' : 'All quiet while you were away.'}</p>`;
+    : `<p class="empty">${b?.ai === false ? 'Recaps appear once an AI editor is set up (see SETUP.md).' : 'All quiet while you were away.'}</p>`;
 }
 
 function mailRow(m) {
@@ -261,7 +261,7 @@ function renderSources() {
       m.connected ? noteOf('outlook', 'connected') : stateOf('outlook') === 'ok' ? `Via Apple Mail. ${noteOf('outlook', '')}` : m.configured ? 'Not connected' : 'Needs a Microsoft client ID (SETUP.md)', mAction),
     row('Indus LMS', c.lms?.error ? 'error' : c.lms?.syncedAt ? 'ok' : 'off', c.lms?.error || (c.lms?.syncedAt ? `synced ${ago(c.lms.syncedAt)}` : 'not synced yet')),
     row('YouTube uploads', stateOf('youtube'), noteOf('youtube', '')),
-    row('Claude (summaries & to-dos)', data.brief?.ai ? 'ok' : (c.ai?.available ? 'error' : 'off'), data.brief?.ai ? 'writing this edition' : (data.brief?.aiError || 'Add ANTHROPIC_API_KEY to .env')),
+    row(`AI editor${c.ai?.provider ? ` — ${c.ai.provider === 'claude' ? 'Claude' : 'OpenCode Go'}` : ''}`, data.brief?.ai ? 'ok' : (c.ai?.provider ? 'error' : 'off'), data.brief?.ai ? `${data.brief.aiBy || 'AI'} wrote this edition` : (data.brief?.aiError || 'Add ANTHROPIC_API_KEY or OPENCODE_API_KEY to .env')),
     row('News & sport', Object.keys(st).filter(k => k.startsWith('news:')).some(k => st[k].state === 'error') ? 'error' : 'ok',
       Object.keys(st).filter(k => k.startsWith('news:')).map(k => `${k.slice(5)} ${st[k].count ?? '×'}`).join(' · ')),
   ];
@@ -270,7 +270,7 @@ function renderSources() {
 
 function renderMeta(b) {
   $('#meta').innerHTML = b
-    ? `Issue ${esc(b.edition)} · written ${esc(new Date(b.generatedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} by ${b.ai ? 'Claude' : 'simple rules'}. Covers everything since ${esc(new Date(b.since).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}.`
+    ? `Issue ${esc(b.edition)} · written ${esc(new Date(b.generatedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} by ${esc(b.ai ? (b.aiBy || 'AI') : 'simple rules')}. Covers everything since ${esc(new Date(b.since).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}.`
     : 'No edition yet.';
   $('#refresh').disabled = !!data.building;
   $('#refresh').textContent = data.building ? 'Writing edition…' : 'Refresh edition';

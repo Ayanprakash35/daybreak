@@ -9,7 +9,7 @@ import { tasks, school, state, localDate } from './lib/store.js';
 import { google } from './lib/google.js';
 import { microsoft } from './lib/microsoft.js';
 import { lmsAvailable, lmsAgentDir } from './lib/lms.js';
-import { aiAvailable } from './lib/ai.js';
+import { aiProvider } from './lib/ai.js';
 import { buildBrief, currentBrief, isBuilding } from './lib/brief.js';
 import { demoBrief } from './lib/demo.js';
 
@@ -38,7 +38,7 @@ function connections() {
     google: { configured: google.configured(), connected: google.connected(), account: google.account(), expected: cfg.accounts?.google || '' },
     microsoft: { configured: microsoft.configured(), connected: microsoft.connected(), account: microsoft.account(), expected: cfg.accounts?.school || '', appleMailFallback: cfg.appleMailFallback !== false },
     lms: { installed: lmsAvailable(cfg), dir: lmsAgentDir(cfg), error: school.get().lmsError, syncedAt: school.get().lmsAt, account: cfg.accounts?.school || '' },
-    ai: { available: aiAvailable(), enabled: cfg.ai.enabled },
+    ai: { provider: aiProvider(cfg), enabled: cfg.ai.enabled },
   };
 }
 

@@ -23,9 +23,21 @@ Copy `.env.example` to `.env`, then fill it in as you go.
 
 ---
 
-## 1. Claude: summaries, to-dos and recaps (5 min)
+## 1. AI editor: summaries, to-dos and recaps
 
-Without this, the brief still works, but it uses simple rules: headlines with no rewrites and no "While you were away" section.
+Daybreak can use either of two AI editors. `config.json` → `ai.provider` is `"auto"` by default, which uses Claude if its key is set, otherwise OpenCode Go.
+
+### Option A: OpenCode Go (open models such as DeepSeek)
+
+1. With an OpenCode Go subscription, copy your API key from opencode.ai → Console.
+2. Put it in `.env` as `OPENCODE_API_KEY=...`.
+3. Pick the model in `config.json` → `ai.opencodeModel` (default `deepseek-v4.1-flash`) and `ai.opencodeEffort` (default `max`).
+
+Usage counts against your Go allowance. Some models (DeepSeek V4.1 Flash included) only work after an owner enables **Global** under Settings → Privacy → Regions in the OpenCode console.
+
+### Option B: Claude
+
+Without an AI editor, the brief still works, but it uses simple rules: headlines with no rewrites and no "While you were away" section.
 
 1. Go to console.anthropic.com → **API keys** → create a key.
 2. Put it in `.env` as `ANTHROPIC_API_KEY=...`.
