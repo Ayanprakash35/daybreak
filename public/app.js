@@ -59,6 +59,10 @@ function render() {
   document.body.classList.toggle('stale', !!(data.building && stale));
   $('#lead').textContent = b?.lead || (data.building ? 'Putting today’s edition together — this takes about a minute the first time…' : 'No edition yet. Hit “Refresh edition” below.');
   renderWeather(b?.weather, b?.city);
+  renderHero(b?.extras?.photo);
+  renderGlance();
+  renderHourly(b?.extras?.hourly);
+  renderExtras(b?.extras?.wiki);
   renderTodos();
   renderSchedule(todaySchedule());
   renderCalendar();
@@ -194,7 +198,7 @@ function renderAway(b) {
 
 function mailRow(m) {
   const sender = String(m.fromEmail || '').toLowerCase();
-  return `<div class="mail-item">${link(m.link, `<span class="acct">${esc(ago(m.date))}</span><div class="from">${esc(m.from)}</div><div class="subj">${esc(m.subject)}</div>`)}<div class="line">${esc(m.line)}</div>${sender.includes('@') ? `<button class="nr" type="button" data-ignore="${esc(sender)}" title="Hide mail from ${esc(sender)} from now on">Not relevant</button>` : ''}</div>`;
+  return `<div class="mail-item">${avatar(m.from)}${link(m.link, `<span class="acct">${esc(ago(m.date))}</span><div class="from">${esc(m.from)}</div><div class="subj">${esc(m.subject)}</div>`)}<div class="line">${esc(m.line)}</div>${sender.includes('@') ? `<button class="nr" type="button" data-ignore="${esc(sender)}" title="Hide mail from ${esc(sender)} from now on">Not relevant</button>` : ''}</div>`;
 }
 
 function renderMail(mail) {
@@ -224,7 +228,7 @@ function renderMail(mail) {
 
 function storyHtml(s, lead) {
   const img = s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
-  const srcs = `<div class="srcs">${s.sources.filter(x => safeUrl(x.url)).map(x => link(x.url, esc(x.name))).join('')}${s.published ? `<span>${esc(ago(s.published))}</span>` : ''}</div>`;
+  const srcs = `<div class="srcs">${s.sources.filter(x => safeUrl(x.url)).map(x => link(x.url, `${favicon(x.url)}${esc(x.name)}`)).join('')}${s.published ? `<span>${esc(ago(s.published))}</span>` : ''}</div>`;
   const first = s.sources.find(x => safeUrl(x.url))?.url;
   if (lead) return `<article class="story-lead">${link(first, img)}<h3>${link(first, esc(s.headline))}</h3><p>${esc(s.summary)}</p>${srcs}</article>`;
   return `<article class="story ${img ? '' : 'noimg'}">${img ? link(first, img) : ''}<div><h3>${link(first, esc(s.headline))}</h3><p>${esc(s.summary)}</p>${srcs}</div></article>`;
@@ -242,7 +246,7 @@ function sectionHtml(sec) {
   }
   return `<section class="news-section" id="sec-${esc(sec.id)}">
     <div class="section-title"><span class="kicker">${esc(sec.kicker || '')}</span><h2>${esc(sec.title)}</h2></div>
-    ${sec.recap ? `<p class="recap">${esc(sec.recap)}</p>` : ''}${body}${sectionVideos(sec.videos)}</section>`;
+    ${sec.id === 'f1' ? f1Card(data.brief?.extras?.f1) : ''}${sec.recap ? `<p class="recap">${esc(sec.recap)}</p>` : ''}${body}${sectionVideos(sec.videos)}</section>`;
 }
 
 function sectionVideos(videos) {
@@ -505,6 +509,7 @@ function renderCalendar() {
       <div class="n">${d.getDate()}</div>${dayEvs.slice(0, 3).map(e => `<span class="ev ${esc(e.kind)} ${e.source === 'google' ? 'google' : ''}" ${e.source === 'mine' ? `data-edit="${esc(e.id)}"` : ''} title="${esc(e.title)}${e.start ? ' · ' + t12(e.start) : ''}">${e.start ? esc(t12(e.start).replace(':00', '').replace(' ', '')) + ' ' : ''}${esc(e.title)}</span>`).join('')}${dayEvs.length > 3 ? `<span class="ev">+${dayEvs.length - 3}</span>` : ''}</div>`;
   }
   $('#cal-grid').innerHTML = html;
+  renderExamHero(evs);
   // coming up: next 45 days
   const until = ymd(new Date(Date.now() + 45 * 86400e3));
   const soon = evs.filter(e => e.date >= today && e.date <= until);
@@ -576,3 +581,118 @@ $('#cal-delete').addEventListener('click', async () => {
   f.hidden = true; toast('Event deleted');
   await reloadCalendar();
 });
+
+// ---------------------------------------------------------------- v2 visuals
+const WX = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️', 51: '🌦️', 53: '🌦️', 55: '🌧️', 61: '🌦️', 63: '🌧️', 65: '🌧️', 80: '🌦️', 81: '🌧️', 82: '⛈️', 95: '⛈️', 96: '⛈️', 99: '⛈️', 71: '🌨️', 73: '🌨️', 75: '❄️' };
+
+function renderHero(photo) {
+  const bg = $('#hero-bg'), credit = $('#hero-credit');
+  if (!photo?.image) { bg.classList.remove('ready'); credit.textContent = ''; return; }
+  if (bg.dataset.src !== photo.image) {
+    bg.dataset.src = photo.image;
+    const img = new Image();
+    img.onload = () => { bg.style.backgroundImage = `url("${photo.image}")`; requestAnimationFrame(() => bg.classList.add('ready')); };
+    img.src = window.innerWidth < 900 ? photo.imageSmall : photo.image;
+  }
+  credit.href = safeUrl(photo.link) || '#';
+  credit.innerHTML = `<b>${esc(photo.title)}</b> · ${esc(photo.caption)}${photo.credit ? ` · © ${esc(photo.credit)}` : ''}`;
+}
+
+/** Digits that roll into place, like an odometer. */
+function rolling(n) {
+  return String(n).split('').map(ch => /\d/.test(ch)
+    ? `<span class="roll"><span data-d="${ch}">${'0123456789'.split('').map(x => `<i>${x}</i>`).join('')}</span></span>`
+    : `<span>${esc(ch)}</span>`).join('');
+}
+function startRolls(root) {
+  requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll('.roll > span').forEach(s => { s.style.transform = `translateY(-${Number(s.dataset.d) * 42}px)`; })));
+}
+
+function renderGlance() {
+  const b = data.brief;
+  const open = (data.tasks || []).filter(t => !t.done).length;
+  const today = ymd(new Date());
+  const nextExam = (data.calendar || []).filter(e => e.kind === 'Exam' && e.date >= today).sort((a, z) => (a.date + a.start).localeCompare(z.date + z.start))[0];
+  const days = nextExam ? Math.round((new Date(nextExam.date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000) : null;
+  const need = (b?.mail?.needsYou || []).length;
+  const vids = (b?.videos || []).length;
+  const w = Array.isArray(b?.weather) ? b.weather.find(x => !x.error) : b?.weather;
+  const tiles = [
+    { lbl: 'To-dos left', num: open, sub: open ? 'tick them off as you go' : 'all clear 🎉', emoji: '✅' },
+    nextExam ? { lbl: 'Next exam', num: days, unit: days === 1 ? 'day' : 'days', sub: nextExam.title, emoji: '📝', hot: days <= 7 } : { lbl: 'Exams', num: 0, sub: 'nothing scheduled', emoji: '📝' },
+    { lbl: 'Need a reply', num: need, sub: need ? 'emails waiting on you' : 'inbox handled', emoji: '✉️', hot: need >= 5 },
+    { lbl: 'New videos', num: vids, sub: vids ? [...new Set(b.videos.map(v => v.channel))].slice(0, 3).join(', ') : 'nothing new yet', emoji: '▶️' },
+    w ? { lbl: w.place.split(',')[0], num: w.temp, unit: w.unit, sub: `${w.text} · H ${w.high}° L ${w.low}°`, emoji: w.icon } : { lbl: 'Weather', num: '–', sub: 'add a city in Settings', emoji: '🌡️' },
+  ];
+  const el = $('#glance');
+  el.innerHTML = tiles.map(t => `<div class="tile ${t.hot ? 'hot' : ''}"><span class="emoji" aria-hidden="true">${t.emoji}</span><div class="lbl">${esc(t.lbl)}</div><div class="num">${typeof t.num === 'number' ? rolling(t.num) : esc(t.num)}${t.unit ? `<small>${esc(t.unit)}</small>` : ''}</div><div class="sub">${esc(t.sub)}</div></div>`).join('');
+  startRolls(el);
+}
+
+function renderHourly(h) {
+  const el = $('#hourly');
+  if (!h?.hours?.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="city">${esc(h.city)} · next few hours</div>` + h.hours.map(x => {
+    const hr = x.hour === 0 ? '12am' : x.hour < 12 ? `${x.hour}am` : x.hour === 12 ? '12pm' : `${x.hour - 12}pm`;
+    return `<div class="h">${hr}<span class="ic">${WX[x.code] || '🌡️'}</span><b>${x.temp}°</b><span class="r">${x.rain >= 20 ? `💧${x.rain}%` : '&nbsp;'}</span></div>`;
+  }).join('');
+}
+
+function renderExamHero(evs) {
+  let box = $('#exam-hero');
+  if (!box) { box = document.createElement('div'); box.id = 'exam-hero'; $('#cal-card .cal-grid-wrap').before(box); }
+  const today = ymd(new Date());
+  const exams = evs.filter(e => e.kind === 'Exam' && e.date >= today);
+  if (!exams.length) { box.className = ''; box.innerHTML = ''; return; }
+  const next = exams[0];
+  const days = Math.round((new Date(next.date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+  const d = new Date(next.date + 'T00:00:00');
+  box.className = 'exam-hero';
+  box.innerHTML = `<div class="big">${days === 0 ? 'Today' : days}<small>${days === 0 ? '' : days === 1 ? 'day to go' : 'days to go'}</small></div>
+    <div><h3>${esc(next.title)}</h3><p>${esc(d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}${next.start ? ` · ${t12(next.start)}` : ''}${next.reporting ? ` · report ${t12(next.reporting)}` : ''} · ${exams.length} exam${exams.length > 1 ? 's' : ''} left</p>
+    <div class="exam-dots">${exams.map((e, i) => `<span class="${i === 0 ? 'next' : ''}" title="${esc(e.title)}">${esc(new Date(e.date + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' }))} · ${esc(e.title.replace(/\s*\(.*?\)\s*/g, ' ').trim())}</span>`).join('')}</div></div>`;
+}
+
+function f1Card(f) {
+  if (!f?.raceAt) return '';
+  const now = Date.now();
+  const ms = Math.max(0, Date.parse(f.raceAt) - now);
+  const dd = Math.floor(ms / 86400000), hh = Math.floor(ms % 86400000 / 3600000), mm = Math.floor(ms % 3600000 / 60000);
+  const when = iso => new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  return `<div class="f1-card" data-race="${esc(f.raceAt)}">
+    <div class="rnd">Round ${esc(f.round)} · ${esc(f.season)}</div>
+    <h3>${link(f.link, esc(f.name))}</h3>
+    <div class="where">${esc(f.circuit)} · ${esc(f.locality)}, ${esc(f.country)}</div>
+    <div class="cd">${ms ? `<div><b>${dd}</b><small>days</small></div><div><b>${hh}</b><small>hrs</small></div><div><b>${mm}</b><small>min</small></div>` : '<div><b>LIVE</b><small>race day</small></div>'}</div>
+    <div class="sess">${f.sessions.map(s => `<span class="${Date.parse(s.at) < now ? 'done' : ''}">${esc(s.name)}</span><b class="${Date.parse(s.at) < now ? 'done' : ''}">${esc(when(s.at))}</b>`).join('')}</div>
+    ${f.standings?.length ? `<div class="stand">${f.standings.map(s => `<div><span class="p">${s.pos}</span><span>${esc(s.name)} <span class="t">${esc(s.team)}</span></span><b>${s.points}</b></div>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function renderExtras(w) {
+  const wrap = $('#extras-wrap');
+  if (!w?.potd?.image && !w?.onThisDay?.length) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  const md = new Date().toLocaleDateString([], { day: 'numeric', month: 'long' });
+  $('#extras').innerHTML = `
+    ${w.potd?.image ? `<a class="potd" href="${esc(safeUrl(w.potd.link) || '#')}" target="_blank" rel="noopener"><img src="${esc(w.potd.image)}" alt="" loading="lazy"><div class="cap"><b>Picture of the day</b>${esc(w.potd.title)}${w.potd.credit ? ` <span style="opacity:.7">— ${esc(w.potd.credit)}</span>` : ''}</div></a>` : '<div></div>'}
+    <div class="otd"><h4>On this day · ${esc(md)}</h4>${(w.onThisDay || []).map(o => `<a class="row" href="${esc(safeUrl(o.link) || '#')}" target="_blank" rel="noopener">${o.image ? `<img src="${esc(o.image)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<div><div class="yr">${esc(o.year)}</div><div class="tx">${esc(o.text)}</div></div></a>`).join('')}</div>`;
+}
+
+function avatar(name) {
+  const n = String(name || '?').replace(/["']/g, '').trim();
+  const initials = n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+  let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `<span class="av" style="background:hsl(${h} 55% 45%)" aria-hidden="true">${esc(initials)}</span>`;
+}
+
+function favicon(url) {
+  try { const host = new URL(url).hostname; return `<img class="fav" src="https://icons.duckduckgo.com/ip3/${esc(host)}.ico" alt="" loading="lazy" onerror="this.remove()">`; } catch { return ''; }
+}
+
+// keep the F1 countdown ticking
+setInterval(() => document.querySelectorAll('.f1-card[data-race]').forEach(card => {
+  const ms = Math.max(0, Date.parse(card.dataset.race) - Date.now());
+  const b = card.querySelectorAll('.cd b');
+  if (b.length === 3) { b[0].textContent = Math.floor(ms / 86400000); b[1].textContent = Math.floor(ms % 86400000 / 3600000); b[2].textContent = Math.floor(ms % 3600000 / 60000); }
+}), 30000);

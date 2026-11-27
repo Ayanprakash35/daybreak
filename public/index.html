@@ -10,20 +10,27 @@
 </head>
 <body>
   <div class="paper">
-    <header class="masthead">
-      <div class="dateline" id="dateline"><span>—</span></div>
-      <h1 class="title">Morning <em>Brief</em></h1>
-      <p class="tagline">A daily edition of everything you may have missed</p>
-      <div class="rule double"></div>
+    <header class="hero" id="hero">
+      <div class="hero-bg" id="hero-bg" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <div class="masthead">
+          <div class="dateline" id="dateline"><span>—</span></div>
+          <h1 class="title">Morning <em>Brief</em></h1>
+          <p class="tagline">A daily edition of everything you may have missed</p>
+        </div>
+        <section class="opening">
+          <div class="lead-col">
+            <p class="greeting" id="greeting">Good morning.</p>
+            <p class="lead" id="lead">Putting today’s edition together…</p>
+          </div>
+          <aside class="weather" id="weather"></aside>
+        </section>
+      </div>
+      <a class="hero-credit" id="hero-credit" target="_blank" rel="noopener"></a>
     </header>
 
-    <section class="opening">
-      <div class="lead-col">
-        <p class="greeting" id="greeting">Good morning.</p>
-        <p class="lead" id="lead">Putting today’s edition together…</p>
-      </div>
-      <aside class="weather" id="weather"></aside>
-    </section>
+    <section class="glance" id="glance" aria-label="At a glance"></section>
+    <div class="hourly" id="hourly" aria-label="Hourly forecast"></div>
 
     <div class="grid-2 top-row">
       <section class="card todos" id="todos-card">
@@ -113,6 +120,11 @@
         <h2>YouTube</h2><span class="count" id="yt-meta"></span>
       </div>
       <div class="videos" id="videos"></div>
+    </section>
+
+    <section class="extras" id="extras-wrap" hidden>
+      <div class="section-title"><span class="kicker">Before you go</span><h2>Today in pictures</h2></div>
+      <div class="extras-grid" id="extras"></div>
     </section>
 
     <footer class="colophon">
