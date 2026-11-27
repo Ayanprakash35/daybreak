@@ -55,7 +55,7 @@ function render() {
   document.body.classList.toggle('building', !!data.building);
   renderDateline(b);
   const stale = b && b.date !== new Date().toLocaleDateString('en-CA');
-  $('#greeting').textContent = data.building ? 'Writing today’s edition… (this updates by itself in a few minutes)' : (b?.greeting || 'Good morning.');
+  $('#greeting').textContent = data.building ? 'Writing today’s edition… (this updates by itself in a few minutes)' : greetingNow();
   document.body.classList.toggle('stale', !!(data.building && stale));
   $('#lead').textContent = b?.lead || (data.building ? 'Putting today’s edition together — this takes about a minute the first time…' : 'No edition yet. Hit “Refresh edition” below.');
   renderWeather(b?.weather, b?.city);
@@ -74,6 +74,7 @@ function render() {
   renderSources();
   renderMeta(b);
   fillSettings();
+  applyDayPart();
 }
 
 function renderDateline(b) {
@@ -93,7 +94,7 @@ document.addEventListener('click', e => {
   if (!t) return;
   const dark = document.documentElement.dataset.theme !== 'dark';
   if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
-  try { localStorage.setItem('daybreak-theme', dark ? 'dark' : 'light'); } catch {}
+  try { localStorage.setItem('daybreak-theme-override', JSON.stringify({ theme: dark ? 'dark' : 'light', part: dayPart().key, date: new Date().toDateString() })); } catch {}
   t.textContent = dark ? 'Light' : 'Dark';
 });
 
@@ -124,7 +125,7 @@ function renderTodos() {
   const list = data.tasks || [];
   const open = list.filter(t => !t.done).length;
   $('#todo-count').textContent = list.length ? `${open} left` : '';
-  document.title = open ? `(${open}) Morning Brief` : 'Morning Brief';
+  document.title = `${open ? `(${open}) ` : ''}${dayPart().word} Brief`;
   $('#todos').innerHTML = list.length ? list.map(t => `
     <li class="check-item ${t.done ? 'done' : ''}" data-id="${esc(t.id)}">
       <input type="checkbox" class="box" ${t.done ? 'checked' : ''} aria-label="Done: ${esc(t.text)}">
@@ -584,8 +585,9 @@ $('#cal-delete').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- v3 visuals
-function renderHero(photo) {
+function renderHero(photoSet) {
   const img = $('#hero-img'), frame = $('#hero-photo');
+  const photo = photoSet?.byTime?.[dayPart().photo] || photoSet;
   if (!photo?.image) { img.hidden = true; return; }
   frame.href = safeUrl(photo.link) || '#';
   frame.setAttribute('aria-label', `Photo of the day: ${photo.title || photo.caption}`);
@@ -598,7 +600,8 @@ function renderHero(photo) {
 function renderCredits() {
   const x = data.brief?.extras || {};
   const parts = [];
-  if (x.photo) parts.push(`Masthead photo: ${link(x.photo.link, esc(x.photo.caption || x.photo.title))}${x.photo.credit ? ` © ${esc(x.photo.credit)}` : ''}, via Bing`);
+  const ph = x.photo?.byTime?.[dayPart().photo] || x.photo;
+  if (ph) parts.push(`Masthead photo: ${link(ph.link, esc(ph.caption || ph.title))}${ph.credit ? ` © ${esc(ph.credit)}` : ''}, via Bing`);
   if (x.wiki?.potd) parts.push(`Picture of the day: ${link(x.wiki.potd.link, 'Wikimedia Commons')}${x.wiki.potd.credit ? `, ${esc(x.wiki.potd.credit)}` : ''}`);
   $('#credits').innerHTML = parts.join(' · ');
 }
@@ -733,3 +736,55 @@ async function renderUsage() {
 }
 renderUsage();
 setInterval(renderUsage, 15 * 60 * 1000);
+
+// ---------------------------------------------------------------- time of day
+/** Morning until noon, afternoon until sunset, evening after it (sun times from the weather). */
+function sunTimes() {
+  const w = Array.isArray(data?.brief?.weather) ? data.brief.weather.find(x => x.sunset) : data?.brief?.weather;
+  const toMin = iso => { const t = String(iso || '').split('T')[1]; return t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null; };
+  const rise = toMin(w?.sunrise), set = toMin(w?.sunset);
+  const sun = { rise: rise ?? 6 * 60, set: set ?? 18 * 60 };
+  try { if (rise != null && set != null) localStorage.setItem('daybreak-sun', JSON.stringify(sun)); } catch {}
+  return sun;
+}
+function dayPart(now = new Date()) {
+  const m = now.getHours() * 60 + now.getMinutes();
+  const sun = sunTimes();
+  if (m < sun.rise) return { key: 'night', word: 'Evening', greet: 'evening', photo: 'evening', dark: true };
+  if (m < 12 * 60) return { key: 'morning', word: 'Morning', greet: 'morning', photo: 'morning', dark: false };
+  if (m < Math.min(17 * 60, sun.set) || m < sun.set) return { key: 'afternoon', word: m < 17 * 60 ? 'Afternoon' : 'Evening', greet: m < 17 * 60 ? 'afternoon' : 'evening', photo: 'afternoon', dark: false };
+  return { key: 'evening', word: 'Evening', greet: 'evening', photo: 'evening', dark: true };
+}
+function greetingNow() {
+  const name = (data?.config?.name || '').trim();
+  return `Good ${dayPart().greet}${name ? ', ' + name : ''}.`;
+}
+/** Re-apply everything that depends on the clock; runs on load and every minute. */
+let lastPart = null;
+function applyDayPart() {
+  const p = dayPart();
+  $('#title-part').textContent = p.word;
+  if (!data?.building) $('#greeting').textContent = greetingNow();
+  const open = (data?.tasks || []).filter(t => !t.done).length;
+  document.title = `${open ? `(${open}) ` : ''}${p.word} Brief`;
+  if (lastPart !== p.key) {
+    // a new part of the day: drop yesterday's or the last part's manual theme, follow the sun again
+    let o = null; try { o = JSON.parse(localStorage.getItem('daybreak-theme-override') || 'null'); } catch {}
+    const keep = o && o.part === p.key && o.date === new Date().toDateString();
+    const dark = keep ? o.theme === 'dark' : p.dark;
+    if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+    const t = $('#theme-toggle'); if (t) t.textContent = dark ? 'Light' : 'Dark';
+    if (lastPart !== null) { renderHero(data?.brief?.extras?.photo); renderCredits(); }
+    lastPart = p.key;
+  }
+}
+setInterval(applyDayPart, 60 * 1000);
+// handy for checking the time-of-day look from the browser console: __daybreak.preview('evening')
+window.__daybreak = {
+  preview(part) {
+    const at = { morning: 8, afternoon: 14, evening: 20 }[part] ?? new Date().getHours();
+    const RealDate = Date, fixed = new RealDate(); fixed.setHours(at, 0, 0, 0);
+    window.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [fixed])); } static now() { return fixed.getTime(); } };
+    try { lastPart = '__preview'; localStorage.removeItem('daybreak-theme-override'); applyDayPart(); } finally { window.Date = RealDate; }
+  },
+};

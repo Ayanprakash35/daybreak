@@ -5,7 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Morning Brief</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script>try{if(localStorage.getItem("daybreak-theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}</script>
+  <script>
+    // Light by day, dark after sunset, decided before the page paints.
+    // A manual switch sticks until the next part of the day.
+    (function () {
+      try {
+        var now = new Date(), m = now.getHours() * 60 + now.getMinutes();
+        var sun = JSON.parse(localStorage.getItem("daybreak-sun") || "null") || { rise: 6 * 60, set: 18 * 60 };
+        var part = m < sun.rise ? "night" : m < 12 * 60 ? "morning" : m < 17 * 60 ? "afternoon" : m < sun.set ? "afternoon" : "evening";
+        var auto = (m >= sun.set || m < sun.rise) ? "dark" : "light";
+        var o = JSON.parse(localStorage.getItem("daybreak-theme-override") || "null");
+        var theme = o && o.part === part && o.date === now.toDateString() ? o.theme : auto;
+        if (theme === "dark") document.documentElement.dataset.theme = "dark";
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -13,7 +27,7 @@
     <header class="hero" id="hero" data-enter>
       <div class="masthead">
         <div class="dateline" id="dateline"><span>—</span></div>
-        <h1 class="title">Morning <em>Brief</em></h1>
+        <h1 class="title"><span id="title-part">Morning</span> <em>Brief</em></h1>
       </div>
       <div class="hero-grid">
         <div class="lead-col">
