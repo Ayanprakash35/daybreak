@@ -60,7 +60,8 @@ function render() {
   $('#lead').textContent = b?.lead || (data.building ? 'Putting today’s edition together — this takes about a minute the first time…' : 'No edition yet. Hit “Refresh edition” below.');
   renderWeather(b?.weather, b?.city);
   renderTodos();
-  renderSchedule(b?.schedule || []);
+  renderSchedule(todaySchedule());
+  renderCalendar();
   renderSchool();
   renderAway(b);
   renderMail(b?.mail);
@@ -446,7 +447,7 @@ if (new URLSearchParams(location.search).get('connected')) {
 }
 
 // Keep "now" markers and the tab count fresh if the tab stays open all day.
-setInterval(() => { if (data && !data.building) renderSchedule(data.brief?.schedule || []); }, 5 * 60 * 1000);
+setInterval(() => { if (data && !data.building) renderSchedule(todaySchedule()); }, 5 * 60 * 1000);
 // Pick up the scheduled morning edition if the page is left open overnight.
 setInterval(async () => {
   const fresh = await api('/api/brief').catch(() => null);
@@ -454,3 +455,122 @@ setInterval(async () => {
 }, 10 * 60 * 1000);
 
 load().catch(err => { $('#lead').textContent = `Couldn’t reach the Daybreak server: ${err.message}`; });
+
+// ---------------------------------------------------------------- calendar
+const ymd = d => d.toLocaleDateString('en-CA');
+const t12 = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
+
+/** Today = the edition's events (Google/Outlook) + your Daybreak events for today, live. */
+function todaySchedule() {
+  const today = ymd(new Date());
+  const local = (data.calendar || []).filter(e => e.date === today).map(e => ({
+    provider: 'daybreak', id: e.id, title: e.title,
+    start: e.start ? new Date(`${e.date}T${e.start}:00`).toISOString() : e.date,
+    end: e.start ? new Date(`${e.date}T${e.end || e.start}:00`).toISOString() : e.date,
+    allDay: !e.start, location: [e.reporting ? `Report ${t12(e.reporting)}` : '', e.notes].filter(Boolean).join(' · '),
+  }));
+  const fromBrief = (data.brief?.schedule || []).filter(e => e.provider !== 'daybreak' && (data.brief?.date === today));
+  return [...fromBrief, ...local].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+}
+
+function allCalEvents() {
+  const mine = (data.calendar || []).map(e => ({ ...e, source: 'mine' }));
+  const g = (data.brief?.calendarGoogle || []).map(e => ({
+    source: 'google', title: e.title, kind: 'google', link: e.link,
+    date: e.allDay ? String(e.start).slice(0, 10) : ymd(new Date(e.start)),
+    start: e.allDay ? '' : new Date(e.start).toTimeString().slice(0, 5),
+    end: e.allDay ? '' : new Date(e.end).toTimeString().slice(0, 5),
+  }));
+  return [...mine, ...g].sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
+}
+
+function renderCalendar() {
+  const evs = allCalEvents();
+  const today = ymd(new Date());
+  // month grid (weeks start Monday)
+  const first = new Date(calMonth);
+  const startPad = (first.getDay() + 6) % 7;
+  const gridStart = new Date(first); gridStart.setDate(1 - startPad);
+  $('#cal-title').textContent = calMonth.toLocaleDateString([], { month: 'long', year: 'numeric' });
+  let html = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="dow">${d}</div>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(gridStart); d.setDate(gridStart.getDate() + i);
+    const key = ymd(d);
+    if (i >= 35 && d.getMonth() !== calMonth.getMonth()) break;
+    const dayEvs = evs.filter(e => e.date === key);
+    html += `<div class="cal-day ${d.getMonth() !== calMonth.getMonth() ? 'out' : ''} ${key === today ? 'today' : ''}" data-day="${key}" title="Add an event on ${esc(d.toDateString())}">
+      <div class="n">${d.getDate()}</div>${dayEvs.slice(0, 3).map(e => `<span class="ev ${esc(e.kind)} ${e.source === 'google' ? 'google' : ''}" ${e.source === 'mine' ? `data-edit="${esc(e.id)}"` : ''} title="${esc(e.title)}${e.start ? ' · ' + t12(e.start) : ''}">${e.start ? esc(t12(e.start).replace(':00', '').replace(' ', '')) + ' ' : ''}${esc(e.title)}</span>`).join('')}${dayEvs.length > 3 ? `<span class="ev">+${dayEvs.length - 3}</span>` : ''}</div>`;
+  }
+  $('#cal-grid').innerHTML = html;
+  // coming up: next 45 days
+  const until = ymd(new Date(Date.now() + 45 * 86400e3));
+  const soon = evs.filter(e => e.date >= today && e.date <= until);
+  const exams = soon.filter(e => e.kind === 'Exam').length;
+  $('#cal-meta').textContent = exams ? `${exams} exam${exams > 1 ? 's' : ''} coming up` : '';
+  $('#cal-list').innerHTML = soon.length ? soon.map(e => {
+    const d = new Date(e.date + 'T00:00:00');
+    const n = Math.round((d - new Date(today + 'T00:00:00')) / 86400000);
+    const inTxt = n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `in ${n} days`;
+    const sub = [e.start ? `${t12(e.start)}${e.end ? '–' + t12(e.end) : ''}` : 'All day', e.reporting ? `report ${t12(e.reporting)}` : '', e.source === 'google' ? 'Google Calendar' : e.kind, e.notes].filter(Boolean).join(' · ');
+    return `<li ${e.source === 'mine' ? `data-edit="${esc(e.id)}" style="cursor:pointer" title="Click to edit"` : ''}>
+      <div class="d"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString([], { month: 'short' }))} · ${esc(d.toLocaleDateString([], { weekday: 'short' }))}</span></div>
+      <div><div class="t">${e.source === 'google' ? link(e.link, esc(e.title)) : esc(e.title)}</div><div class="s">${esc(sub)}</div></div>
+      <span class="in ${n <= 7 ? 'soon' : ''}">${esc(inTxt)}</span></li>`;
+  }).join('') : '<p class="empty">Nothing in the next six weeks. Click a day to add something.</p>';
+}
+
+function openCalForm(ev = {}, date = '') {
+  const f = $('#cal-form');
+  f.hidden = false;
+  f.evid.value = ev.id || '';
+  f.what.value = ev.title || '';
+  f.date.value = ev.date || date || ymd(new Date());
+  f.start.value = ev.start || ''; f.end.value = ev.end || ''; f.reporting.value = ev.reporting || '';
+  f.kind.value = ev.kind || 'Exam';
+  f.notes.value = ev.notes || '';
+  $('#cal-save').textContent = ev.id ? 'Save changes' : 'Add';
+  $('#cal-delete').hidden = !ev.id;
+  f.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  f.what.focus();
+}
+
+$('#add-cal-toggle').addEventListener('click', () => { const f = $('#cal-form'); if (!f.hidden && !f.evid.value) { f.hidden = true; return; } openCalForm(); });
+$('#cal-cancel').addEventListener('click', () => { $('#cal-form').hidden = true; });
+$('#cal-prev').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); renderCalendar(); });
+$('#cal-next').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); renderCalendar(); });
+
+$('#cal-card').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { e.stopPropagation(); const ev = (data.calendar || []).find(x => x.id === ed.dataset.edit); if (ev) openCalForm(ev); return; }
+  if (e.target.closest('a')) return;
+  const day = e.target.closest('[data-day]');
+  if (day) openCalForm({}, day.dataset.day);
+});
+
+async function reloadCalendar() {
+  data.calendar = (await api('/api/calendar')).local;
+  renderCalendar(); renderSchedule(todaySchedule());
+}
+
+$('#cal-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  const body = { title: f.what.value, date: f.date.value, start: f.start.value, end: f.end.value, reporting: f.reporting.value, kind: f.kind.value, notes: f.notes.value };
+  try {
+    if (f.evid.value) await api(`/api/calendar/${encodeURIComponent(f.evid.value)}`, { method: 'PATCH', body });
+    else await api('/api/calendar', { method: 'POST', body });
+    toast(f.evid.value ? 'Event updated' : 'Added to calendar');
+    f.hidden = true;
+    const d = new Date(body.date + 'T00:00:00'); calMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+    await reloadCalendar();
+  } catch (err) { toast(err.message); }
+});
+
+$('#cal-delete').addEventListener('click', async () => {
+  const f = $('#cal-form');
+  if (!f.evid.value || !confirm(`Delete “${f.what.value}”?`)) return;
+  await api(`/api/calendar/${encodeURIComponent(f.evid.value)}`, { method: 'DELETE' });
+  f.hidden = true; toast('Event deleted');
+  await reloadCalendar();
+});

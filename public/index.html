@@ -40,6 +40,34 @@
       </section>
     </div>
 
+    <section class="card cal" id="cal-card">
+      <div class="sec-head">
+        <h2>Calendar</h2><span class="count" id="cal-meta"></span>
+        <a class="ghost small btnlink" href="/calendar.ics" download="daybreak.ics" title="Download your Daybreak events to import into Apple or Google Calendar">Add to my calendar app</a>
+        <button class="ghost small" id="add-cal-toggle" type="button">+ Add event</button>
+      </div>
+      <form class="cal-form" id="cal-form" hidden autocomplete="off">
+        <input name="what" placeholder="What? e.g. Maths HL P1" required maxlength="140">
+        <input name="date" type="date" required>
+        <label>From <input name="start" type="time"></label>
+        <label>To <input name="end" type="time"></label>
+        <label>Report <input name="reporting" type="time"></label>
+        <select name="kind"><option>Exam</option><option>Event</option><option>Deadline</option><option>Class</option><option>Personal</option></select>
+        <input name="notes" placeholder="Notes / room (optional)" maxlength="300">
+        <input type="hidden" name="evid">
+        <button type="submit" id="cal-save">Add</button>
+        <button type="button" class="ghost" id="cal-delete" hidden>Delete</button>
+        <button type="button" class="ghost" id="cal-cancel">Cancel</button>
+      </form>
+      <div class="cal-grid-wrap">
+        <div class="cal-month">
+          <div class="cal-nav"><button class="ghost small" id="cal-prev" type="button" aria-label="Previous month">‹</button><b id="cal-title"></b><button class="ghost small" id="cal-next" type="button" aria-label="Next month">›</button></div>
+          <div class="cal-grid" id="cal-grid"></div>
+        </div>
+        <div class="cal-upcoming"><h4>Coming up</h4><ol id="cal-list"></ol></div>
+      </div>
+    </section>
+
     <section class="card school" id="school-card">
       <div class="sec-head">
         <h2>Schoolwork</h2>

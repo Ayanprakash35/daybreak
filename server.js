@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { ROOT, loadConfig, saveConfig } from './lib/config.js';
-import { tasks, school, state, localDate } from './lib/store.js';
+import { tasks, school, state, calendar, localDate } from './lib/store.js';
 import { google } from './lib/google.js';
 import { microsoft } from './lib/microsoft.js';
 import { lmsAvailable, lmsAgentDir } from './lib/lms.js';
@@ -46,7 +46,7 @@ function connections() {
 const routes = {
   'GET /api/brief': async () => {
     if (DEMO) return { brief: demoBrief(), tasks: demoBrief().tasks, school: demoBrief().school, building: false, connections: connections(), demo: true };
-    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), building: isBuilding(), connections: connections(), config: publicConfig() };
+    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), calendar: calendar.list(), building: isBuilding(), connections: connections(), config: publicConfig() };
   },
   'POST /api/refresh': async () => {
     if (DEMO) return { ok: true };
@@ -68,6 +68,10 @@ const routes = {
   'PATCH /api/school/:id': async (req, id) => ({ ok: !!school.update(id, await readBody(req)) }),
   'DELETE /api/school/:id': async (_req, id) => { school.remove(id); return { ok: true }; },
   'GET /api/config': async () => publicConfig(),
+  'GET /api/calendar': async () => ({ local: calendar.list(), google: currentBrief()?.calendarGoogle || [] }),
+  'POST /api/calendar': async (req) => calendar.add(await readBody(req)),
+  'PATCH /api/calendar/:id': async (req, id) => calendar.update(id, await readBody(req)) || { error: 'not found' },
+  'DELETE /api/calendar/:id': async (_req, id) => { calendar.remove(id); return { ok: true }; },
   'POST /api/config': async (req) => {
     const b = await readBody(req);
     const patch = pick(b, ['name', 'city', 'units', 'briefTime', 'market']);
@@ -137,12 +141,41 @@ async function oauth(req, res, url) {
   send(res, 404, 'not found', 'text/plain');
 }
 
+/** Your Daybreak events as an .ics file, to import into Apple/Google Calendar. */
+function icsFeed() {
+  const stamp = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const esc = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Daybreak//Morning Brief//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Daybreak'];
+  for (const e of calendar.list()) {
+    lines.push('BEGIN:VEVENT', `UID:${e.id}@daybreak.local`, `DTSTAMP:${stamp(new Date())}`);
+    if (e.start) {
+      lines.push(`DTSTART:${stamp(new Date(`${e.date}T${e.start}:00`))}`, `DTEND:${stamp(new Date(`${e.date}T${e.end || e.start}:00`))}`);
+    } else {
+      const next = new Date(`${e.date}T00:00:00`); next.setDate(next.getDate() + 1);
+      lines.push(`DTSTART;VALUE=DATE:${e.date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${localDate(next).replace(/-/g, '')}`);
+    }
+    lines.push(`SUMMARY:${esc(e.title)}`);
+    const desc = [e.reporting ? `Reporting time: ${e.reporting}` : '', e.notes].filter(Boolean).join('\n');
+    if (desc) lines.push(`DESCRIPTION:${esc(desc)}`);
+    if (e.location) lines.push(`LOCATION:${esc(e.location)}`);
+    if (e.reporting && e.start) {
+      // remind 15 min before reporting time
+      const mins = (Number(e.start.slice(0, 2)) * 60 + Number(e.start.slice(3))) - (Number(e.reporting.slice(0, 2)) * 60 + Number(e.reporting.slice(3))) + 15;
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.title)} — report at ${e.reporting}`, `TRIGGER:-PT${mins}M`, 'END:VALARM');
+    }
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, BASE);
   try {
     if (url.pathname.startsWith('/auth/')) return await oauth(req, res, url);
+    if (url.pathname === '/calendar.ics') return send(res, 200, icsFeed(), 'text/calendar; charset=utf-8');
     if (url.pathname.startsWith('/api/')) {
       const parts = url.pathname.split('/');
       let handler = routes[`${req.method} ${url.pathname}`];
