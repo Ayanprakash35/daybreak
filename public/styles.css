@@ -296,3 +296,4 @@ details.more summary { cursor: pointer; color: var(--ink-3); font-size: 13px; pa
 .section-videos { margin-top: 12px; }
 .building .greeting { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .45; } }
+.section-title .count { color: var(--ink-3); font-size: 13px; }

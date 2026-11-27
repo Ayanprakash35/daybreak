@@ -270,13 +270,15 @@ function renderSections(sections) {
 
 function renderVideos(videos) {
   const wrap = $('#videos-wrap');
-  const c = data.connections?.google || {};
+  const yt = data.brief?.status?.youtube;
+  wrap.hidden = !videos.length && (!yt || yt.state === 'off');
+  $('#yt-meta').textContent = videos.length ? `${videos.length} new` : '';
   if (!videos.length) {
-    $('#videos').innerHTML = `<p class="empty">${c.connected || data.demo ? 'No new uploads from your subscriptions since the last brief.' : 'Connect Google to see new videos from the channels you subscribe to.'}</p>`;
+    $('#videos').innerHTML = `<p class="empty">${yt?.state === 'error' ? esc(yt.error) : 'No new uploads from your channels since the last brief.'}</p>`;
     return;
   }
-  wrap.hidden = false;
-  const sorted = [...videos].sort((a, b) => (!!b.pick - !!a.pick));
+  // newest first; Claude/DeepSeek's picks get a badge but keep their place
+  const sorted = [...videos].sort((a, b) => Date.parse(b.published) - Date.parse(a.published));
   $('#videos').innerHTML = sorted.map(v => `
     <article class="video">
       ${link(v.link, `<div class="thumb"><img src="${esc(v.image)}" alt="" loading="lazy">${v.duration ? `<span class="dur">${esc(fmtDur(v.duration))}</span>` : ''}${v.pick ? '<span class="pick">Pick</span>' : ''}</div>`)}
