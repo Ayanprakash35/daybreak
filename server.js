@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { ROOT, loadConfig, saveConfig } from './lib/config.js';
-import { tasks, school, state, calendar, localDate } from './lib/store.js';
+import { tasks, school, state, calendar, localDate, readJSON } from './lib/store.js';
 import { google } from './lib/google.js';
 import { microsoft } from './lib/microsoft.js';
 import { lmsAvailable, lmsAgentDir } from './lib/lms.js';
@@ -21,6 +21,7 @@ const BASE = `http://localhost:${PORT}`;
 const PUB = path.join(ROOT, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 const oauthStates = new Map();
+let usageCache = null;
 
 function send(res, code, body, type = 'application/json') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -68,6 +69,23 @@ const routes = {
   'PATCH /api/school/:id': async (req, id) => ({ ok: !!school.update(id, await readBody(req)) }),
   'DELETE /api/school/:id': async (_req, id) => { school.remove(id); return { ok: true }; },
   'GET /api/config': async () => publicConfig(),
+  // Plan meters from OpenCode (no AI call) + what each edition used.
+  'GET /api/ai-usage': async () => {
+    if (!usageCache || Date.now() - usageCache.at > 10 * 60 * 1000) {
+      let go = null;
+      if (process.env.OPENCODE_API_KEY) {
+        try {
+          const r = await fetch('https://opencode.ai/inference/go/v1/usage', { headers: { Authorization: `Bearer ${process.env.OPENCODE_API_KEY}`, 'User-Agent': 'daybreak/1.0' }, signal: AbortSignal.timeout(10000) });
+          if (r.ok) go = (await r.json()).usage;
+        } catch {}
+      }
+      usageCache = { at: Date.now(), go };
+    }
+    const log = readJSON('ai-usage.json', []);
+    const since = d => log.filter(x => Date.parse(x.at) > Date.now() - d * 86400e3);
+    const sum = list => list.reduce((a, x) => ({ runs: a.runs + 1, input: a.input + x.input, output: a.output + x.output, allowanceUsd: a.allowanceUsd + (x.allowanceUsd || 0) }), { runs: 0, input: 0, output: 0, allowanceUsd: 0 });
+    return { go: usageCache.go, last: log.at(-1) || null, day: sum(since(1)), week: sum(since(7)) };
+  },
   'GET /api/calendar': async () => ({ local: calendar.list(), google: currentBrief()?.calendarGoogle || [] }),
   'POST /api/calendar': async (req) => calendar.add(await readBody(req)),
   'PATCH /api/calendar/:id': async (req, id) => calendar.update(id, await readBody(req)) || { error: 'not found' },

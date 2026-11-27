@@ -10,23 +10,19 @@
 </head>
 <body>
   <div class="paper">
-    <header class="hero" id="hero">
-      <div class="hero-bg" id="hero-bg" aria-hidden="true"></div>
-      <div class="hero-inner">
-        <div class="masthead">
-          <div class="dateline" id="dateline"><span>—</span></div>
-          <h1 class="title">Morning <em>Brief</em></h1>
-          <p class="tagline">A daily edition of everything you may have missed</p>
-        </div>
-        <section class="opening">
-          <div class="lead-col">
-            <p class="greeting" id="greeting">Good morning.</p>
-            <p class="lead" id="lead">Putting today’s edition together…</p>
-          </div>
-          <aside class="weather" id="weather"></aside>
-        </section>
+    <header class="hero" id="hero" data-enter>
+      <div class="masthead">
+        <div class="dateline" id="dateline"><span>—</span></div>
+        <h1 class="title">Morning <em>Brief</em></h1>
       </div>
-      <a class="hero-credit" id="hero-credit" target="_blank" rel="noopener"></a>
+      <div class="hero-grid">
+        <div class="lead-col">
+          <p class="greeting" id="greeting">Good morning.</p>
+          <p class="lead" id="lead">Putting today’s edition together…</p>
+        </div>
+        <a class="hero-photo" id="hero-photo" target="_blank" rel="noopener" aria-label="Photo of the day"><img id="hero-img" alt="" hidden></a>
+      </div>
+      <aside id="weather" hidden></aside>
     </header>
 
     <section class="glance" id="glance" aria-label="At a glance"></section>
@@ -154,6 +150,8 @@
         <div class="edition-meta">
           <h3>This edition</h3>
           <p id="meta"></p>
+          <p class="credits" id="ai-usage"></p>
+          <p class="credits" id="credits"></p>
           <button id="refresh" type="button">Refresh edition</button>
         </div>
       </div>
