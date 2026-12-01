@@ -121,21 +121,26 @@ function weatherHtml(w) {
     <div class="w-sub">Feels like ${esc(w.feels)}°</div>`;
 }
 
+// Real icons for where a to-do or update came from.
+const SOURCE_ICON = { gmail: 'mail.google.com', outlook: 'outlook.office.com', calendar: 'calendar.google.com', google: 'calendar.google.com', school: 'induslms.com', lms: 'induslms.com' };
+function sourceIcon(src, label) {
+  const host = SOURCE_ICON[src];
+  if (!host) return '';
+  return `<img class="src-ic" src="https://www.google.com/s2/favicons?domain=${host}&sz=64" alt="${esc(label || SOURCE_LABEL[src] || src)}" title="${esc(label || SOURCE_LABEL[src] || src)}" loading="lazy" onerror="this.remove()">`;
+}
+
 function renderTodos() {
   const list = data.tasks || [];
   const open = list.filter(t => !t.done).length;
   $('#todo-count').textContent = list.length ? `${open} left` : '';
   document.title = `${open ? `(${open}) ` : ''}${dayPart().word} Brief`;
   $('#todos').innerHTML = list.length ? list.map(t => `
-    <li class="check-item ${t.done ? 'done' : ''}" data-id="${esc(t.id)}">
+    <li class="check-item ${t.done ? 'done' : ''} ${t.priority === 'high' && !t.done ? 'is-high' : ''}" data-id="${esc(t.id)}">
       <input type="checkbox" class="box" ${t.done ? 'checked' : ''} aria-label="Done: ${esc(t.text)}">
       <div>
-        <div class="check-text">${link(t.link, esc(t.text))}</div>
-        <div class="check-meta">
-          <span class="chip ${t.priority === 'high' && !t.done ? 'high' : ''}">${esc(SOURCE_LABEL[t.source] || t.source)}</span>
-          ${t.detail ? `<span>${esc(t.detail)}</span>` : ''}
-          ${t.carriedDays ? `<span>· carried over ${t.carriedDays}d</span>` : ''}
-        </div>
+        <div class="check-text">${link(t.link, esc(t.text))} ${sourceIcon(t.source)}</div>
+        ${t.detail ? `<p class="todo-why">${esc(t.detail)}</p>` : ''}
+        ${t.carriedDays ? `<div class="check-meta"><span>Carried over ${t.carriedDays} day${t.carriedDays > 1 ? 's' : ''}</span></div>` : ''}
       </div>
       <button class="x" title="Remove" aria-label="Remove">×</button>
     </li>`).join('') : `<p class="empty">Nothing on your list yet.</p>`;
@@ -189,11 +194,16 @@ function renderSchool() {
 
 function renderAway(b) {
   const away = b?.away || [];
-  const lms = [...(b?.lms?.newResources || []).map(r => ({ headline: `New on the LMS: ${r.title}`, detail: r.teacher ? `Shared by ${r.teacher}` : '' }))];
+  const lms = [...(b?.lms?.newResources || []).map(r => ({ headline: `New on the LMS: ${r.title}`, tag: 'School', detail: r.teacher ? `Shared by ${r.teacher}.` : '', links: [{ provider: 'lms' }] }))];
   const all = away.length ? away : lms;
-  $('#away').innerHTML = all.length ? all.slice(0, 6).map(a => `
-    <li><div><h4>${esc(a.headline)}</h4>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}
-    ${(a.links || []).filter(l => safeUrl(l.url)).length ? `<div class="srcs">${a.links.filter(l => safeUrl(l.url)).map(l => link(l.url, esc(l.label))).join('')}</div>` : ''}</div></li>`).join('')
+  $('#away').innerHTML = all.length ? all.slice(0, 6).map((a, i) => {
+    const first = (a.links || []).find(l => safeUrl(l.url));
+    const prov = (a.links || []).find(l => l.provider)?.provider;
+    return `<li><span class="num">${String(i + 1).padStart(2, '0')}</span><div>
+      <h4>${first ? link(first.url, esc(a.headline)) : esc(a.headline)}${a.tag ? ` <em class="tag">${esc(a.tag)}</em>` : ''}</h4>
+      ${a.detail ? `<p>${esc(a.detail)} ${sourceIcon(prov === 'gmail' ? 'gmail' : prov === 'outlook' ? 'outlook' : prov === 'lms' ? 'lms' : '')}</p>` : ''}
+    </div></li>`;
+  }).join('')
     : `<p class="empty">${b?.ai === false ? 'Recaps appear once an AI editor is set up (see SETUP.md).' : 'All quiet while you were away.'}</p>`;
 }
 

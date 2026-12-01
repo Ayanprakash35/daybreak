@@ -450,3 +450,18 @@ a.m-zoom, .story-lead > a:first-child, .story > a:first-child, .video .thumb, .h
 }
 @media (prefers-reduced-motion: reduce) { .roll > span, [data-enter] * { transition: none !important; animation: none !important; } }
 .tile .num .digits { display: inline-flex; }
+
+/* ---------- Dia-style evidence: to-do reasons and numbered updates ---------- */
+.src-ic { width: 16px; height: 16px; vertical-align: -3px; margin-left: 6px; border-radius: 3px; }
+.todo-why { margin: 6px 0 2px; font-size: 15px; line-height: 1.6; color: var(--ink-2); max-width: 70ch; }
+.done .todo-why { color: var(--ink-3); }
+.check-item.is-high .check-text { font-weight: 600; }
+.away-list { columns: 1 !important; counter-reset: none; }
+.away-list li { display: grid; grid-template-columns: 40px 1fr; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--hair); }
+.away-list li::before { content: none !important; }
+.away-list .num { font: 500 13px var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; padding-top: 3px; }
+.away-list h4 { margin: 0; font: 600 17px/1.35 var(--sans); }
+.away-list h4 a { color: var(--ink); }
+.away-list .tag { font: italic 400 15px var(--serif); color: var(--ink-3); margin-left: 6px; }
+.away-list p { margin: 6px 0 0; font-size: 15px; line-height: 1.6; color: var(--ink-2); max-width: 72ch; }
+.src-ic { display: inline-block; }
