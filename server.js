@@ -47,7 +47,7 @@ function connections() {
 const routes = {
   'GET /api/brief': async () => {
     if (DEMO) return { brief: demoBrief(), tasks: demoBrief().tasks, school: demoBrief().school, building: false, connections: connections(), demo: true };
-    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), calendar: calendar.list(), layout: state.get().layout || null, bricks: tasks.doneThisWeek(), building: isBuilding(), connections: connections(), config: publicConfig() };
+    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), calendar: calendar.list(), layout: state.get().layout || null, building: isBuilding(), connections: connections(), config: publicConfig() };
   },
   // Where you've put each widget, and how big it is.
   'POST /api/layout': async (req) => {

@@ -375,7 +375,7 @@ document.addEventListener('change', async e => {
     if (li.dataset.id) await api(`/api/tasks/${encodeURIComponent(li.dataset.id)}`, { method: 'PATCH', body: { done } });
     if (li.dataset.sid) await api(`/api/school/${encodeURIComponent(li.dataset.sid)}`, { method: 'PATCH', body: { done } });
     const fresh = await api('/api/brief');
-    data.tasks = fresh.tasks; data.school = fresh.school; data.bricks = fresh.bricks;
+    data.tasks = fresh.tasks; data.school = fresh.school;
     renderTodos(); renderSchool(); renderBoard();
   } catch (err) { toast(err.message); }
 });

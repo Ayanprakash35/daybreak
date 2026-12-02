@@ -42,16 +42,11 @@
       <aside id="weather" hidden></aside>
     </header>
 
-    <nav class="folio" aria-label="Pages">
-      <div class="folio-tabs" id="folio-tabs" role="tablist"></div>
-      <div class="folio-tools">
-        <button class="ghost small" id="arrange-reset" type="button" hidden>Reset</button>
-        <button class="ghost small" id="arrange" type="button">Rearrange</button>
-        <button class="ghost small" id="prev-page" type="button" aria-label="Previous page">‹</button>
-        <button class="ghost small" id="next-page" type="button" aria-label="Next page">›</button>
-      </div>
-    </nav>
-    <div class="pager" id="pager"></div>
+    <div class="board-tools">
+      <button class="ghost small" id="arrange-reset" type="button" hidden>Reset</button>
+      <button class="ghost small" id="arrange" type="button">Rearrange</button>
+    </div>
+    <main class="board" id="board"></main>
 
     <!-- Full versions of each widget. They live here until a widget is opened. -->
     <div id="store" hidden>
