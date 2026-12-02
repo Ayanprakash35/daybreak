@@ -595,25 +595,40 @@ $('#cal-delete').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- v3 visuals
+// Masthead photo: half the time today's Bing photo for this part of the day, half the time one of yours.
+let myPhotos = null, heroPick = null;
+fetch('/api/photos').then(r => r.json()).then(list => { myPhotos = Array.isArray(list) ? list : []; renderHero(data?.brief?.extras?.photo); }).catch(() => { myPhotos = []; renderHero(data?.brief?.extras?.photo); });
+function pickHero(photoSet) {
+  const part = dayPart().photo;
+  const bing = photoSet?.byTime?.[part] || photoSet;
+  if (heroPick && heroPick.part === part && (heroPick.own || heroPick.photo === bing)) return heroPick.photo;
+  const mine = myPhotos || [];
+  const own = mine.length && (!bing?.image || Math.random() < 0.5);
+  heroPick = { part, own, photo: own ? mine[Math.floor(Math.random() * mine.length)] : bing };
+  return heroPick.photo;
+}
+
 function renderHero(photoSet) {
   const img = $('#hero-img'), frame = $('#hero-photo');
-  const photo = photoSet?.byTime?.[dayPart().photo] || photoSet;
+  if (myPhotos === null) return; // wait for your photo list, so the picture doesn't swap after loading
+  const photo = pickHero(photoSet);
   if (!photo?.image) { img.hidden = true; return; }
-  frame.href = safeUrl(photo.link) || '#';
-  frame.setAttribute('aria-label', `Photo of the day: ${photo.title || photo.caption}`);
-  const src = window.innerWidth < 900 ? photo.imageSmall : photo.image;
+  frame.href = safeUrl(photo.link) || photo.image || '#';
+  frame.setAttribute('aria-label', `Photo: ${photo.title || photo.caption}`);
+  const src = photo.own ? photo.image : (window.innerWidth < 900 ? photo.imageSmall : photo.image);
   if (img.getAttribute('src') !== src) { img.onload = () => { img.hidden = false; }; img.src = src; }
   img.alt = photo.caption || '';
   const cap = $('#hero-cap');
-  cap.href = frame.href; cap.textContent = [photo.title || photo.caption, photo.credit ? `© ${photo.credit}` : ''].filter(Boolean).join(' · ');
+  cap.href = frame.href; cap.textContent = [photo.title || photo.caption, photo.credit ? (photo.own ? photo.credit : `© ${photo.credit}`) : ''].filter(Boolean).join(' · ');
   renderCredits();
 }
 
 function renderCredits() {
   const x = data.brief?.extras || {};
   const parts = [];
-  const ph = x.photo?.byTime?.[dayPart().photo] || x.photo;
-  if (ph) parts.push(`Masthead photo: ${link(ph.link, esc(ph.caption || ph.title))}${ph.credit ? ` © ${esc(ph.credit)}` : ''}, via Bing`);
+  const ph = heroPick?.photo || x.photo?.byTime?.[dayPart().photo] || x.photo;
+  if (ph?.own) parts.push(`Masthead photo: ${esc(ph.caption)}, yours`);
+  else if (ph) parts.push(`Masthead photo: ${link(ph.link, esc(ph.caption || ph.title))}${ph.credit ? ` © ${esc(ph.credit)}` : ''}, via Bing`);
   if (x.wiki?.potd) parts.push(`Picture of the day: ${link(x.wiki.potd.link, 'Wikimedia Commons')}${x.wiki.potd.credit ? `, ${esc(x.wiki.potd.credit)}` : ''}`);
   $('#credits').innerHTML = parts.join(' · ');
 }

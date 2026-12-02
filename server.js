@@ -19,7 +19,7 @@ const cfg0 = loadConfig();
 const PORT = Number(process.env.PORT || cfg0.port || 4242);
 const BASE = `http://localhost:${PORT}`;
 const PUB = path.join(ROOT, 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json' };
 const oauthStates = new Map();
 let usageCache = null;
 
@@ -69,6 +69,15 @@ const routes = {
   'PATCH /api/school/:id': async (req, id) => ({ ok: !!school.update(id, await readBody(req)) }),
   'DELETE /api/school/:id': async (_req, id) => { school.remove(id); return { ok: true }; },
   'GET /api/config': async () => publicConfig(),
+  // Your own photos for the masthead: any image in public/photos (git-ignored), captions in captions.json.
+  'GET /api/photos': async () => {
+    const dir = path.join(PUB, 'photos');
+    if (!fs.existsSync(dir)) return [];
+    let caps = {};
+    try { caps = JSON.parse(fs.readFileSync(path.join(dir, 'captions.json'), 'utf8')); } catch {}
+    return fs.readdirSync(dir).filter(f => /\.(jpe?g|png|webp)$/i.test(f)).sort()
+      .map(f => ({ image: `/photos/${encodeURIComponent(f)}`, caption: caps[f] || '', credit: 'Your photo', own: true }));
+  },
   // Plan meters from OpenCode (no AI call) + what each edition used.
   'GET /api/ai-usage': async () => {
     if (!usageCache || Date.now() - usageCache.at > 10 * 60 * 1000) {
