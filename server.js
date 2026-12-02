@@ -47,7 +47,16 @@ function connections() {
 const routes = {
   'GET /api/brief': async () => {
     if (DEMO) return { brief: demoBrief(), tasks: demoBrief().tasks, school: demoBrief().school, building: false, connections: connections(), demo: true };
-    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), calendar: calendar.list(), building: isBuilding(), connections: connections(), config: publicConfig() };
+    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), calendar: calendar.list(), layout: state.get().layout || null, bricks: tasks.doneThisWeek(), building: isBuilding(), connections: connections(), config: publicConfig() };
+  },
+  // Where you've put each widget, and how big it is.
+  'POST /api/layout': async (req) => {
+    const { layout } = await readBody(req);
+    if (!layout || typeof layout !== 'object' || Array.isArray(layout)) throw Object.assign(new Error('layout required'), { code: 400 });
+    const clean = Object.fromEntries(Object.entries(layout).slice(0, 12).filter(([, v]) => Array.isArray(v))
+      .map(([k, v]) => [k, v.slice(0, 60).map(w => ({ id: String(w.id).slice(0, 60), size: String(w.size).slice(0, 2) }))]));
+    if (!DEMO) state.set({ layout: clean });
+    return { ok: true };
   },
   'POST /api/refresh': async () => {
     if (DEMO) return { ok: true };
@@ -261,13 +270,13 @@ async function tick() {
       if (!(await online())) return; // try again next minute
       state.set({ lastScheduledDate: today, retryAt: null });
       buildBrief('scheduled')
-        .then(b => { if (failedSources(b) >= 2) state.set({ retryAt: Date.now() + 10 * 60 * 1000 }); })
+        .then(b => { if (failedSources(b) >= 2 || b.aiError) state.set({ retryAt: Date.now() + 10 * 60 * 1000 }); })
         .catch(() => state.set({ retryAt: Date.now() + 10 * 60 * 1000 }));
     }
     // 2. Open it at brief time — straight away, even while it's still being written;
     //    the page shows "Writing today's edition…" and swaps itself in when ready.
     if (briefDue() && state.get().lastOpenedDate !== today && (isBuilding() || currentBrief()?.date === today)) openInBrowser();
-    // 3. If several sources failed (e.g. no network yet), rebuild once a bit later.
+    // 3. If several sources or the AI editor failed (e.g. the Mac slept mid-request), rebuild once a bit later.
     const retryAt = state.get().retryAt;
     if (retryAt && Date.now() >= retryAt && !isBuilding() && (await online())) {
       state.set({ retryAt: null });

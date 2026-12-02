@@ -42,15 +42,27 @@
       <aside id="weather" hidden></aside>
     </header>
 
-    <section class="glance" id="glance" aria-label="At a glance"></section>
+    <nav class="folio" aria-label="Pages">
+      <div class="folio-tabs" id="folio-tabs" role="tablist"></div>
+      <div class="folio-tools">
+        <button class="ghost small" id="arrange-reset" type="button" hidden>Reset</button>
+        <button class="ghost small" id="arrange" type="button">Rearrange</button>
+        <button class="ghost small" id="prev-page" type="button" aria-label="Previous page">‹</button>
+        <button class="ghost small" id="next-page" type="button" aria-label="Next page">›</button>
+      </div>
+    </nav>
+    <div class="pager" id="pager"></div>
+
+    <!-- Full versions of each widget. They live here until a widget is opened. -->
+    <div id="store" hidden>
     <div class="hourly" id="hourly" aria-label="Hourly forecast"></div>
 
     <div class="grid-2 top-row">
       <section class="card todos" id="todos-card">
         <div class="sec-head"><h2>To-dos</h2><span class="count" id="todo-count"></span></div>
         <ul class="checklist" id="todos"></ul>
-        <form class="add-row" id="add-todo" autocomplete="off">
-          <span class="plus">+</span><input id="todo-input" placeholder="Add a to-do" maxlength="200">
+        <form class="add-row" data-add-todo autocomplete="off">
+          <span class="plus">+</span><input name="text" aria-label="Add a to-do" placeholder="Add a to-do" maxlength="200">
         </form>
       </section>
 
@@ -109,23 +121,22 @@
     </section>
 
     <div class="grid-2 inboxes">
-      <section class="card inbox">
+      <section class="card inbox" id="inbox-school">
         <div class="sec-head"><h2>Inbox <span class="sub">School</span></h2><span class="count" id="mail-meta-school"></span></div>
         <div id="mail-school"></div>
       </section>
-      <section class="card inbox">
+      <section class="card inbox" id="inbox-personal">
         <div class="sec-head"><h2>Inbox <span class="sub">Personal</span></h2><span class="count" id="mail-meta-personal"></span></div>
         <div id="mail-personal"></div>
       </section>
     </div>
 
-    <section class="card away">
+    <section class="card away" id="away-card">
       <div class="sec-head"><h2>While you were away</h2></div>
       <ol class="away-list" id="away"></ol>
     </section>
 
-    <div class="rule"></div>
-    <main id="sections"></main>
+    <div id="sections"></div>
 
     <section class="videos-wrap" id="videos-wrap" hidden>
       <div class="section-title">
@@ -139,6 +150,8 @@
       <div class="section-title"><span class="kicker">Before you go</span><h2>Today in pictures</h2></div>
       <div class="extras-grid" id="extras"></div>
     </section>
+
+    </div>
 
     <footer class="colophon">
       <div class="rule double"></div>
@@ -174,6 +187,10 @@
       </div>
     </footer>
   </div>
+  <dialog class="sheet" id="sheet" aria-labelledby="sheet-title">
+    <header><h2 id="sheet-title"></h2><button class="ghost small" id="sheet-close" type="button">Close</button></header>
+    <div id="sheet-body"></div>
+  </dialog>
   <div class="toast" id="toast" hidden></div>
   <script src="/app.js" type="module"></script>
 </body>

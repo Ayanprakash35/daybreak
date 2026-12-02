@@ -1,4 +1,5 @@
 // Morning Brief page. Renders /api/brief; to-dos and schoolwork save instantly.
+import { initBoard, renderBoard } from './widgets.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = u => (/^(https?:|message:)/i.test(String(u || '')) ? String(u) : '');
@@ -17,6 +18,7 @@ async function api(path, opts = {}) {
 
 function toast(msg) {
   const t = $('#toast');
+  (document.querySelector('dialog[open]') || document.body).append(t); // stay above an open sheet
   t.textContent = msg; t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600);
 }
@@ -60,7 +62,6 @@ function render() {
   $('#lead').textContent = b?.lead || (data.building ? 'Putting today’s edition together — this takes about a minute the first time…' : 'No edition yet. Hit “Refresh edition” below.');
   renderWeather(b?.weather, b?.city);
   renderHero(b?.extras?.photo);
-  renderGlance();
   renderHourly(b?.extras?.hourly);
   renderExtras(b?.extras?.wiki);
   renderTodos();
@@ -75,6 +76,7 @@ function render() {
   renderMeta(b);
   fillSettings();
   applyDayPart();
+  renderBoard();
 }
 
 function renderDateline(b) {
@@ -192,10 +194,14 @@ function renderSchool() {
   } else hint.hidden = true;
 }
 
-function renderAway(b) {
-  const away = b?.away || [];
+function awayItems() {
+  const b = data.brief, away = b?.away || [];
   const lms = [...(b?.lms?.newResources || []).map(r => ({ headline: `New on the LMS: ${r.title}`, tag: 'School', detail: r.teacher ? `Shared by ${r.teacher}.` : '', links: [{ provider: 'lms' }] }))];
-  const all = away.length ? away : lms;
+  return away.length ? away : lms;
+}
+
+function renderAway(b) {
+  const all = awayItems();
   $('#away').innerHTML = all.length ? all.slice(0, 6).map((a, i) => {
     const first = (a.links || []).find(l => safeUrl(l.url));
     const prov = (a.links || []).find(l => l.provider)?.provider;
@@ -360,13 +366,17 @@ document.addEventListener('change', async e => {
   const li = e.target.closest('li');
   const done = e.target.checked;
   li.classList.toggle('done', done);
-  if (data.demo) return;
+  if (data.demo) {
+    const item = [...data.tasks, ...data.school].find(x => x.id === (li.dataset.id || li.dataset.sid));
+    if (item) item.done = done;
+    renderTodos(); renderSchool(); return renderBoard();
+  }
   try {
     if (li.dataset.id) await api(`/api/tasks/${encodeURIComponent(li.dataset.id)}`, { method: 'PATCH', body: { done } });
     if (li.dataset.sid) await api(`/api/school/${encodeURIComponent(li.dataset.sid)}`, { method: 'PATCH', body: { done } });
     const fresh = await api('/api/brief');
-    data.tasks = fresh.tasks; data.school = fresh.school;
-    renderTodos(); renderSchool();
+    data.tasks = fresh.tasks; data.school = fresh.school; data.bricks = fresh.bricks;
+    renderTodos(); renderSchool(); renderBoard();
   } catch (err) { toast(err.message); }
 });
 
@@ -382,10 +392,14 @@ document.addEventListener('click', async e => {
   const nr = e.target.closest('[data-ignore]');
   if (nr) {
     const sender = nr.dataset.ignore;
-    if (data.demo) { nr.closest('.mail-item').remove(); return; }
+    const drop = () => {
+      for (const k of ['needsYou', 'fyi', 'newsletters']) data.brief.mail[k] = (data.brief.mail[k] || []).filter(m => String(m.fromEmail || '').toLowerCase() !== sender);
+      renderMail(data.brief.mail); renderBoard();
+    };
+    if (data.demo) return drop();
     try {
       await api('/api/mail/ignore', { method: 'POST', body: { sender } });
-      nr.closest('.mail-item').remove();
+      drop();
       settingsFilled = false;
       data.config = await api('/api/config');
       fillSettings();
@@ -402,16 +416,19 @@ document.addEventListener('click', async e => {
   }
 });
 
-$('#add-todo').addEventListener('submit', async e => {
+document.addEventListener('submit', async e => {
+  if (!e.target.matches('[data-add-todo]')) return;
   e.preventDefault();
-  const input = $('#todo-input');
-  const text = input.value.trim();
+  const text = e.target.text.value.trim();
   if (!text) return;
-  input.value = '';
-  if (data.demo) { data.tasks.push({ id: 'n' + Date.now(), text, source: 'you', done: false }); return renderTodos(); }
-  await api('/api/tasks', { method: 'POST', body: { text } });
-  data.tasks = (await api('/api/brief')).tasks;
-  renderTodos();
+  e.target.text.value = '';
+  const inWidget = !!e.target.closest('.widget');
+  if (data.demo) data.tasks.push({ id: 'n' + Date.now(), text, source: 'you', done: false });
+  else {
+    try { await api('/api/tasks', { method: 'POST', body: { text } }); data.tasks = (await api('/api/brief')).tasks; } catch (err) { return toast(err.message); }
+  }
+  renderTodos(); renderBoard();
+  if (inWidget) $('.widget [data-add-todo] input')?.focus(); // ready for the next one
 });
 
 $('#add-school-toggle').addEventListener('click', () => {
@@ -424,11 +441,11 @@ $('#school-form').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
   const body = { title: f.what.value, subject: f.subject.value, kind: f.kind.value, due: f.due.value || null };
-  if (data.demo) { data.school.push({ ...body, id: 'm' + Date.now(), origin: 'you' }); f.reset(); return renderSchool(); }
+  if (data.demo) { data.school.push({ ...body, id: 'm' + Date.now(), origin: 'you' }); f.reset(); renderSchool(); return renderBoard(); }
   await api('/api/school', { method: 'POST', body });
   f.reset();
   data.school = (await api('/api/brief')).school;
-  renderSchool();
+  renderSchool(); renderBoard();
   toast('Added to schoolwork');
 });
 
@@ -472,6 +489,11 @@ setInterval(async () => {
   if (fresh && fresh.brief?.edition !== data?.brief?.edition) { data = fresh; render(); }
 }, 10 * 60 * 1000);
 
+initBoard({
+  get data() { return data; },
+  esc, safeUrl, link, api, toast, fmtTime, ago, dueLabel, avatar, awayItems, sunTimes, todaySchedule, allCalEvents,
+  ymd: d => ymd(d), t12: t => t12(t),
+});
 load().catch(err => { $('#lead').textContent = `Couldn’t reach the Daybreak server: ${err.message}`; });
 
 // ---------------------------------------------------------------- calendar
@@ -569,7 +591,7 @@ $('#cal-card').addEventListener('click', e => {
 
 async function reloadCalendar() {
   data.calendar = (await api('/api/calendar')).local;
-  renderCalendar(); renderSchedule(todaySchedule());
+  renderCalendar(); renderSchedule(todaySchedule()); renderBoard();
 }
 
 $('#cal-form').addEventListener('submit', async e => {
@@ -631,38 +653,6 @@ function renderCredits() {
   else if (ph) parts.push(`Masthead photo: ${link(ph.link, esc(ph.caption || ph.title))}${ph.credit ? ` © ${esc(ph.credit)}` : ''}, via Bing`);
   if (x.wiki?.potd) parts.push(`Picture of the day: ${link(x.wiki.potd.link, 'Wikimedia Commons')}${x.wiki.potd.credit ? `, ${esc(x.wiki.potd.credit)}` : ''}`);
   $('#credits').innerHTML = parts.join(' · ');
-}
-
-/** Digits that roll into place, like an odometer. */
-function rolling(n) {
-  return `<span class="digits">${String(n).split('').map(ch => /\d/.test(ch)
-    ? `<span class="roll"><span data-d="${ch}">${'0123456789'.split('').map(x => `<i>${x}</i>`).join('')}</span></span>`
-    : `<span>${esc(ch)}</span>`).join('')}</span>`;
-}
-function startRolls(root) {
-  requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll('.roll > span').forEach(s => { s.style.transform = `translateY(-${Number(s.dataset.d) * 40}px)`; })));
-}
-
-function renderGlance() {
-  const b = data.brief;
-  const open = (data.tasks || []).filter(t => !t.done).length;
-  const today = ymd(new Date());
-  const nextExam = (data.calendar || []).filter(e => e.kind === 'Exam' && e.date >= today).sort((a, z) => (a.date + a.start).localeCompare(z.date + z.start))[0];
-  const days = nextExam ? Math.round((new Date(nextExam.date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000) : null;
-  const need = (b?.mail?.needsYou || []).length;
-  const vids = (b?.videos || []).length;
-  const ws = (Array.isArray(b?.weather) ? b.weather : b?.weather ? [b.weather] : []).filter(x => !x.error);
-  const w = ws[0];
-  const tiles = [
-    { lbl: 'To-dos left', num: open, sub: open ? `${(data.tasks || []).filter(t => t.done).length} done today` : 'All clear' },
-    nextExam ? { lbl: 'Next exam', num: days, unit: days === 1 ? 'day' : 'days', sub: nextExam.title, hot: days <= 7 } : { lbl: 'Next exam', num: '—', sub: 'Nothing scheduled' },
-    { lbl: 'Need a reply', num: need, sub: need ? 'Emails waiting on you' : 'Inbox handled' },
-    { lbl: 'New videos', num: vids, sub: vids ? [...new Set(b.videos.map(v => v.channel))].slice(0, 3).join(', ') : 'Nothing new yet' },
-    w ? { lbl: w.place.split(',')[0], num: w.temp, unit: '°C', sub: `${w.text}, ${w.high}° / ${w.low}°${ws[1] ? ` · ${ws[1].place.split(',')[0]} ${ws[1].temp}°` : ''}` } : { lbl: 'Weather', num: '—', sub: 'Add a city in Settings' },
-  ];
-  const el = $('#glance');
-  el.innerHTML = tiles.map(t => `<div class="tile ${t.hot ? 'hot' : ''}"><div class="lbl">${esc(t.lbl)}</div><div class="num">${typeof t.num === 'number' ? rolling(t.num) : esc(t.num)}${t.unit ? `<small>${esc(t.unit)}</small>` : ''}</div><div class="sub">${esc(t.sub)}</div></div>`).join('');
-  startRolls(el);
 }
 
 /** The next hours as one temperature line, rain chance as quiet bars beneath. */
