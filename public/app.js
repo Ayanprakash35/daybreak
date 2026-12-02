@@ -604,6 +604,8 @@ function renderHero(photoSet) {
   const src = window.innerWidth < 900 ? photo.imageSmall : photo.image;
   if (img.getAttribute('src') !== src) { img.onload = () => { img.hidden = false; }; img.src = src; }
   img.alt = photo.caption || '';
+  const cap = $('#hero-cap');
+  cap.href = frame.href; cap.textContent = [photo.title || photo.caption, photo.credit ? `© ${photo.credit}` : ''].filter(Boolean).join(' · ');
   renderCredits();
 }
 
