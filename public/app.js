@@ -511,7 +511,15 @@ async function watchForChanges() {
 /** Settings on the Mac: choose the passphrase that opens Daybreak on your phone. On the phone: sign out. */
 async function cloudBox(c) {
   const box = $('#cloud');
-  if (remote) { box.hidden = false; box.innerHTML = '<h3>This device</h3><p class="note">Signing out removes your passphrase and the saved brief from this device.</p><button class="ghost" type="button" id="cloud-out">Sign out</button>'; $('#cloud-out').onclick = () => { if (confirm('Sign out on this device? Changes your laptop hasn’t picked up yet stay safe if they were already sent.')) remote.lock(); }; return; }
+  if (remote) {
+    const on = remote.hasPasskey(), can = on || await remote.canPasskey();
+    box.hidden = false;
+    box.innerHTML = `<h3>This device</h3><p class="note">${on ? 'Opens with your fingerprint or face.' : can ? 'You can open Daybreak with your fingerprint or face instead of the passphrase.' : 'Opens with your passphrase.'}</p>
+      ${can ? `<button class="${on ? 'ghost' : ''}" type="button" id="cloud-touch">${on ? 'Stop using fingerprint or face' : 'Use fingerprint or face'}</button>` : ''} <button class="ghost" type="button" id="cloud-out">Sign out</button>`;
+    if (can) $('#cloud-touch').onclick = async () => { try { on ? await remote.dropPasskey() : await remote.addPasskey(); cloudBox(); toast(on ? 'Back to the passphrase on this device' : 'Done. Next time, just use your fingerprint or face.'); } catch (e) { toast(e.message); } };
+    $('#cloud-out').onclick = () => { if (confirm('Sign out on this device? The saved brief is removed, along with any change that hasn’t been sent yet.')) remote.lock(); };
+    return;
+  }
   c ||= await api('/api/cloud').catch(() => ({}));
   box.hidden = !c.available;
   if (!c.available) return;

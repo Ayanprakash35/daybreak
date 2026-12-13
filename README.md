@@ -47,6 +47,7 @@ To connect Claude, Gmail, Google Calendar, YouTube, Outlook and the LMS, and to 
 `npx wrangler login`, then `node scripts/cloud-deploy.mjs`, puts a private copy on your own Cloudflare account (the free plan is enough). Choose a passphrase under **Phone and iPad** at the bottom of the page, then open the address it shows on your phone.
 
 - Your Mac encrypts everything before it's uploaded (AES-GCM, key derived from the passphrase with PBKDF2). Cloudflare only stores sealed data. The passphrase itself isn't stored anywhere; the Mac keeps the derived key in `data/cloud.json`, and each signed-in device keeps it in its browser.
+- After the first sign-in you can switch to a passkey and open it with Touch ID or Face ID. The passkey's own secret (WebAuthn PRF) locks a copy of the keys, so the server still can't open anything. Needs iOS or iPadOS 18.
 - Changes sync both ways. The Mac checks every 20 seconds while it's awake; anything you change while it's asleep or you're offline waits its turn.
 - A phone can edit to-dos, schoolwork, the calendar, flights, the layout and settings. It can't connect or disconnect accounts or change the passphrase.
 

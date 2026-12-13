@@ -6,7 +6,7 @@ const TRIES = 20; // wrong sign-ins allowed per address per hour
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const sha = async s => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))));
 const same = (a, b) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
-const NAME = /^[a-z0-9-]{1,60}$/, ID = /^[a-z0-9-]{8,60}$/;
+const NAME = /^[a-z0-9-]{1,60}$/, ID = /^[a-z0-9-]{8,60}$/, PASSKEY = /^[\w-]{16,400}$/;
 
 async function body(req, max) {
   const text = await req.text();
@@ -18,6 +18,12 @@ async function sync(req, db, url) {
   const [, , what, name] = url.pathname.split('/'), method = req.method;
   const rows = (await db.prepare('SELECT k, v FROM meta').all()).results, meta = Object.fromEntries(rows.map(r => [r.k, r.v]));
   if (what === 'salt' && method === 'GET') return meta.salt ? json({ salt: meta.salt }) : json({ error: 'Not set up yet' }, 404);
+
+  // Keys locked by a passkey. Safe to hand out: only that passkey's own secret opens them.
+  if (what === 'passkey' && method === 'GET' && PASSKEY.test(name || '')) {
+    const p = await db.prepare('SELECT data FROM passkeys WHERE id = ?').bind(name).first();
+    return p ? json({ data: p.data }) : json({ error: 'That passkey is no longer set up. Use your passphrase.' }, 404);
+  }
 
   const who = `${req.headers.get('CF-Connecting-IP') || '?'} ${Math.floor(Date.now() / 3600e3)}`;
   const fails = (await db.prepare('SELECT n FROM fails WHERE who = ?').bind(who).first())?.n || 0;
@@ -34,7 +40,7 @@ async function sync(req, db, url) {
       const b = await body(req, 2000);
       if (typeof b.salt !== 'string' || typeof b.auth !== 'string') return json({ error: 'Bad request' }, 400);
       const put = (k, v) => db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)').bind(k, v);
-      await db.batch([db.prepare('DELETE FROM blobs'), db.prepare('DELETE FROM ops'), put('salt', b.salt), put('auth', b.auth)]);
+      await db.batch([db.prepare('DELETE FROM blobs'), db.prepare('DELETE FROM ops'), db.prepare('DELETE FROM passkeys'), put('salt', b.salt), put('auth', b.auth)]);
       return json({ ok: true });
     }
     if (what === 'blob' && method === 'PUT' && NAME.test(name)) {
@@ -59,6 +65,14 @@ async function sync(req, db, url) {
     if (!b) return json({ error: 'Nothing here yet' }, 404);
     return json({ ver: b.ver, seen: Number(meta.seen || 0), ...(url.searchParams.get('have') === b.ver ? {} : { data: b.data }) });
   }
+  if (what === 'passkey' && method === 'POST') {
+    const b = await body(req, 8000);
+    if (!PASSKEY.test(b.id || '') || typeof b.data !== 'string') return json({ error: 'Bad request' }, 400);
+    if ((await db.prepare('SELECT COUNT(*) AS n FROM passkeys').first()).n >= 20) return json({ error: 'Too many passkeys. Change the passphrase on your laptop to clear them.' }, 507);
+    await db.prepare('INSERT OR REPLACE INTO passkeys VALUES (?, ?)').bind(b.id, b.data).run();
+    return json({ ok: true });
+  }
+  if (what === 'passkey' && method === 'DELETE' && PASSKEY.test(name || '')) { await db.prepare('DELETE FROM passkeys WHERE id = ?').bind(name).run(); return json({ ok: true }); }
   if (what === 'ops' && method === 'POST') {
     const b = await body(req, 60000);
     if (!ID.test(b.id || '') || typeof b.data !== 'string') return json({ error: 'Bad request' }, 400);

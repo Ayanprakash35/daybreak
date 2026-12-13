@@ -594,3 +594,5 @@ body:has(.sheet[open]) { overflow: hidden; }
 .remote .paper { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: max(40px, env(safe-area-inset-bottom)); }
 @media (display-mode: standalone) { .remote .paper { padding-top: max(16px, env(safe-area-inset-top)); } }
 @media (hover: none) { input:not([type=checkbox]), select, textarea { font-size: 16px !important; } /* stops iOS zooming in on a field */ }
+.lock details { border-top: 1px solid var(--hair); padding-top: 14px; } .lock summary { cursor: pointer; color: var(--ink-2); padding: 4px 0 12px; } .lock details button { margin-top: 12px; } .lock button + button { margin-top: 10px; }
+.lock .lock-touch { margin-top: 14px; }
