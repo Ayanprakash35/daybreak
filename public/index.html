@@ -2,24 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Morning Brief</title>
+  <meta name="robots" content="noindex">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Daybreak">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script>
-    // Light by day, dark after sunset, decided before the page paints.
-    // A manual switch sticks until the next part of the day.
-    (function () {
-      try {
-        var now = new Date(), m = now.getHours() * 60 + now.getMinutes();
-        var sun = JSON.parse(localStorage.getItem("daybreak-sun") || "null") || { rise: 6 * 60, set: 18 * 60 };
-        var part = m < sun.rise ? "night" : m < 12 * 60 ? "morning" : m < 17 * 60 ? "afternoon" : m < sun.set ? "afternoon" : "evening";
-        var auto = (m >= sun.set || m < sun.rise) ? "dark" : "light";
-        var o = JSON.parse(localStorage.getItem("daybreak-theme-override") || "null");
-        var theme = o && o.part === part && o.date === now.toDateString() ? o.theme : auto;
-        if (theme === "dark") document.documentElement.dataset.theme = "dark";
-      } catch (e) {}
-    })();
-  </script>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -43,6 +34,7 @@
     </header>
 
     <div class="board-tools">
+      <span class="sync-note" id="sync-note" role="status"></span>
       <button class="ghost small" id="add-flight" type="button">Add flight</button>
       <button class="ghost small" id="arrange-reset" type="button" hidden>Reset</button>
       <button class="ghost small" id="arrange" type="button">Rearrange</button>
@@ -174,6 +166,7 @@
             </fieldset>
             <button type="submit">Save</button>
           </form>
+          <div class="settings" id="cloud" hidden></div>
         </div>
         <div class="edition-meta">
           <h3>This edition</h3>

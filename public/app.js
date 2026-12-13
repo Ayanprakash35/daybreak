@@ -5,12 +5,18 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const safeUrl = u => (/^(https?:|message:)/i.test(String(u || '')) ? String(u) : '');
 const link = (u, inner, cls = '') => safeUrl(u) ? `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener" class="${cls}">${inner}</a>` : inner;
 
+// Away from the Mac, remote.js stands in for the server.
+const remote = ['localhost', '127.0.0.1'].includes(location.hostname) ? null : await import('./remote.js');
+// pictures that fail to load just go away
+document.addEventListener('error', e => { if (e.target.matches?.('img[data-drop]')) e.target.remove(); }, true);
+
 let data = null;
 let pollTimer = null;
 
 const SOURCE_LABEL = { gmail: 'Gmail', outlook: 'Outlook', calendar: 'Calendar', school: 'School', you: 'You', other: 'Brief', google: 'Google Calendar' };
 
 async function api(path, opts = {}) {
+  if (remote) return remote.api(path, opts);
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
   return res.json();
@@ -128,7 +134,7 @@ const SOURCE_ICON = { gmail: 'mail.google.com', outlook: 'outlook.office.com', c
 function sourceIcon(src, label) {
   const host = SOURCE_ICON[src];
   if (!host) return '';
-  return `<img class="src-ic" src="https://www.google.com/s2/favicons?domain=${host}&sz=64" alt="${esc(label || SOURCE_LABEL[src] || src)}" title="${esc(label || SOURCE_LABEL[src] || src)}" loading="lazy" onerror="this.remove()">`;
+  return `<img class="src-ic" src="https://www.google.com/s2/favicons?domain=${host}&sz=64" alt="${esc(label || SOURCE_LABEL[src] || src)}" title="${esc(label || SOURCE_LABEL[src] || src)}" loading="lazy" data-drop>`;
 }
 
 function renderTodos() {
@@ -244,7 +250,7 @@ function renderMail(mail) {
 }
 
 function storyHtml(s, lead) {
-  const img = s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  const img = s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-drop>` : '';
   const uniq = [...new Map(s.sources.filter(x => safeUrl(x.url)).map(x => [x.name, x])).values()];
   const srcs = `<div class="srcs">${uniq.map(x => link(x.url, `${favicon(x.url)}${esc(x.name)}`)).join('')}${s.published ? `<span>${esc(ago(s.published))}</span>` : ''}</div>`;
   const first = s.sources.find(x => safeUrl(x.url))?.url;
@@ -483,11 +489,42 @@ if (new URLSearchParams(location.search).get('connected')) {
 
 // Keep "now" markers and the tab count fresh if the tab stays open all day.
 setInterval(() => { if (data && !data.building) renderSchedule(todaySchedule()); }, 5 * 60 * 1000);
-// Pick up the scheduled morning edition if the page is left open overnight.
-setInterval(async () => {
-  const fresh = await api('/api/brief').catch(() => null);
-  if (fresh && fresh.brief?.edition !== data?.brief?.edition) { data = fresh; render(); }
-}, 10 * 60 * 1000);
+// Notice changes made elsewhere: the morning edition, or something ticked off on another device.
+let rev = null;
+async function watchForChanges() {
+  const check = async () => {
+    if (document.hidden) return;
+    const r = await api('/api/rev').catch(() => null);
+    if (!r) return;
+    if (remote) $('#sync-note').textContent = r.note;
+    if (rev === null || r.rev === rev) { rev = r.rev; return; }
+    const at = document.activeElement, typing = at?.matches?.('input:not([type=checkbox]), textarea, select') && (at.value || at.closest('#sheet'));
+    if (typing || document.querySelector('dialog[open], form.cal-form:not([hidden]), form.school-form:not([hidden]), body.arranging')) return; // not while you're in the middle of something
+    const fresh = await api('/api/brief').catch(() => null);
+    if (fresh) { rev = r.rev; data = fresh; render(); }
+  };
+  await check();
+  setInterval(check, 15 * 1000);
+  document.addEventListener('visibilitychange', check);
+}
+
+/** Settings on the Mac: choose the passphrase that opens Daybreak on your phone. On the phone: sign out. */
+async function cloudBox(c) {
+  const box = $('#cloud');
+  if (remote) { box.hidden = false; box.innerHTML = '<h3>This device</h3><p class="note">Signing out removes your passphrase and the saved brief from this device.</p><button class="ghost" type="button" id="cloud-out">Sign out</button>'; $('#cloud-out').onclick = () => { if (confirm('Sign out on this device? Changes your laptop hasn’t picked up yet stay safe if they were already sent.')) remote.lock(); }; return; }
+  c ||= await api('/api/cloud').catch(() => ({}));
+  box.hidden = !c.available;
+  if (!c.available) return;
+  const state = c.error ? c.error : c.ready ? `On. ${c.at ? `Last synced ${fmtTime(c.at)}.` : 'Syncing…'}` : 'Choose a passphrase to switch it on.';
+  box.innerHTML = `<h3>Phone and iPad</h3><p class="note">${c.ready ? `Open <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.url.replace('https://', ''))}</a> and enter your passphrase.` : 'Your brief is locked on this Mac before it goes online, and only the passphrase opens it.'} ${esc(state)}</p>
+    <form autocomplete="off"><label>${c.ready ? 'Change the passphrase' : 'Passphrase'} (12 characters or more; a few random words work well) <input name="one" type="password" autocomplete="new-password" minlength="12" required></label><label>Same again <input name="two" type="password" autocomplete="new-password" required></label><button type="submit">${c.ready ? 'Change it' : 'Switch on'}</button></form>`;
+  box.querySelector('form').onsubmit = async e => {
+    e.preventDefault(); const f = e.target;
+    if (f.one.value !== f.two.value) return toast('The two passphrases are different');
+    f.querySelector('button').disabled = true;
+    try { await cloudBox(await api('/api/cloud/passphrase', { method: 'POST', body: { passphrase: f.one.value } })); toast('Done. Open the link on your phone.'); } catch (err) { toast(err.message); f.querySelector('button').disabled = false; }
+  };
+}
 
 initBoard({
   get data() { return data; },
@@ -495,7 +532,8 @@ initBoard({
   changed: quiet => { if (!quiet) renderCalendar(); renderBoard(); },
   ymd: d => ymd(d), t12: t => t12(t),
 });
-load().catch(err => { $('#lead').textContent = `Couldn’t reach the Daybreak server: ${err.message}`; });
+const started = remote ? remote.ready({ toast }) : Promise.resolve();
+started.then(load).then(() => { if (remote) { $('#sync-note').textContent = remote.note(); } watchForChanges(); cloudBox(); }).catch(err => { $('#lead').textContent = `Couldn’t reach the Daybreak server: ${err.message}`; });
 
 // ---------------------------------------------------------------- calendar
 const ymd = d => d.toLocaleDateString('en-CA');
@@ -620,7 +658,7 @@ $('#cal-delete').addEventListener('click', async () => {
 // ---------------------------------------------------------------- v3 visuals
 // Masthead photo: half the time today's Bing photo for this part of the day, half the time one of yours.
 let myPhotos = null, heroPick = null;
-fetch('/api/photos').then(r => r.json()).then(list => { myPhotos = Array.isArray(list) ? list : []; renderHero(data?.brief?.extras?.photo); }).catch(() => { myPhotos = []; renderHero(data?.brief?.extras?.photo); });
+started.then(() => api('/api/photos')).then(list => { myPhotos = Array.isArray(list) ? list : []; renderHero(data?.brief?.extras?.photo); }).catch(() => { myPhotos = []; renderHero(data?.brief?.extras?.photo); });
 function pickHero(photoSet) {
   const part = dayPart().photo;
   const bing = photoSet?.byTime?.[part] || photoSet;
@@ -729,7 +767,7 @@ function avatar(name) {
 }
 
 function favicon(url) {
-  try { const host = new URL(url).hostname; return `<img class="fav" src="https://www.google.com/s2/favicons?domain=${esc(host)}&sz=32" alt="" loading="lazy" onerror="this.remove()">`; } catch { return ''; }
+  try { const host = new URL(url).hostname; return `<img class="fav" src="https://www.google.com/s2/favicons?domain=${esc(host)}&sz=32" alt="" loading="lazy" data-drop>`; } catch { return ''; }
 }
 
 // keep the F1 countdown ticking

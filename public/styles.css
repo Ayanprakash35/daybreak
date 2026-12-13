@@ -581,3 +581,16 @@ body:has(.sheet[open]) { overflow: hidden; }
 .fl-full dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px; margin: 0 0 16px; } .fl-full dt { font-size: 13px; color: var(--ink-3); } .fl-full dd { margin: 2px 0 0; font-weight: 600; }
 .fl-links { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; } .fl-links a { text-decoration: underline; text-underline-offset: 3px; }
 .fl-form > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; } .fl-form label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-3); } .fl-form input { width: 100%; min-width: 0; padding: 9px 10px; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); } .fl-form p { display: flex; gap: 8px; }
+
+/* ================= phone and iPad ================= */
+.sync-note { margin-right: auto; align-self: center; font-size: 13px; color: var(--ink-3); } .sync-note:empty { display: none; }
+#cloud { margin-top: 24px; } #cloud form { display: grid; gap: 10px; } #cloud .note { font-size: 14px; color: var(--ink-2); margin: 0 0 10px; } #cloud a { text-decoration: underline; }
+.remote [data-disconnect], .remote .sources .btn, .remote a[href="/calendar.ics"], .remote label:has([name=autoOpen]) { display: none; }
+.locked > .paper { visibility: hidden; }
+.lock { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: var(--paper); }
+.lock form { width: min(380px, 100%); } .lock h1 { margin: 0 0 8px; font: 600 44px/1.05 var(--serif); } .lock h1 em { font-weight: 400; } .lock p { color: var(--ink-2); margin: 0 0 18px; } .lock .lock-msg { color: var(--accent); min-height: 1.5em; margin: 8px 0; }
+.lock label { display: grid; gap: 6px; font-weight: 600; } .lock input { padding: 12px; font-size: 16px; background: var(--card); border: 1px solid var(--ink-3); border-radius: var(--r-sm); } .lock .lock-user { position: absolute; opacity: 0; pointer-events: none; width: 1px; }
+.lock button { width: 100%; padding: 12px; }
+.remote .paper { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+@media (display-mode: standalone) { .remote .paper { padding-top: max(16px, env(safe-area-inset-top)); } }
+@media (hover: none) { input:not([type=checkbox]), select, textarea { font-size: 16px !important; } /* stops iOS zooming in on a field */ }

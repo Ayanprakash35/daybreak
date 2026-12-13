@@ -13,7 +13,8 @@ import { aiProvider } from './lib/ai.js';
 import { mailRules } from './lib/relevance.js';
 import { buildBrief, currentBrief, isBuilding } from './lib/brief.js';
 import { demoBrief, demoFlights } from './lib/demo.js';
-import { flights, trackFlights, AIRPORTS } from './lib/flights.js';
+import { cloud, revision } from './lib/cloud.js';
+import { flights, trackFlights } from './lib/flights.js';
 
 const DEMO = !!process.env.DAYBREAK_DEMO;
 const cfg0 = loadConfig();
@@ -113,7 +114,10 @@ const routes = {
   'POST /api/flights': async (req) => flights.add(await readBody(req)),
   'PATCH /api/flights/:id': async (req, id) => flights.update(id, await readBody(req)) || { error: 'not found' },
   'DELETE /api/flights/:id': async (_req, id) => { flights.remove(id); return { ok: true }; },
-  'GET /api/airports': async () => Object.fromEntries(Object.entries(AIRPORTS).map(([k, v]) => [k, v[0]])),
+  // Lets an open page notice changes made somewhere else, such as on your phone.
+  'GET /api/rev': async () => ({ rev: revision(isBuilding()) }),
+  'GET /api/cloud': async () => DEMO ? { available: false } : cloud.status(),
+  'POST /api/cloud/passphrase': async (req) => { await cloud.setPassphrase((await readBody(req)).passphrase); await syncNow(); return cloud.status(); },
   'POST /api/config': async (req) => {
     const b = await readBody(req);
     const patch = pick(b, ['name', 'city', 'units', 'briefTime', 'market']);
@@ -138,6 +142,9 @@ const routes = {
   },
   'POST /api/disconnect/:id': async (_req, id) => { if (id === 'google') google.disconnect(); if (id === 'microsoft') microsoft.disconnect(); return { ok: true }; },
 };
+
+const syncNow = () => cloud.sync(routes, path.join(PUB, 'photos'));
+let syncSoon = null;
 
 function publicConfig() {
   const c = loadConfig();
@@ -226,7 +233,9 @@ const server = http.createServer(async (req, res) => {
       if (!handler) return send(res, 404, { error: 'not found' });
       // only accept writes from our own page
       if (req.method !== 'GET' && req.headers.origin && req.headers.origin !== BASE && req.headers.origin !== BASE.replace('localhost', '127.0.0.1')) return send(res, 403, { error: 'forbidden' });
-      return send(res, 200, await handler(req, id));
+      const out = await handler(req, id);
+      if (req.method !== 'GET' && !DEMO) { clearTimeout(syncSoon); syncSoon = setTimeout(syncNow, 1500); } // tell the phone copy
+      return send(res, 200, out);
     }
     const file = path.join(PUB, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
     if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'not found', 'text/plain');
@@ -304,5 +313,6 @@ server.listen(PORT, '127.0.0.1', () => {
   setInterval(tick, 60 * 1000);
   setInterval(() => trackFlights().catch(e => console.error('[flight]', e.message)), 60 * 1000);
   setTimeout(tick, 5000);
+  setInterval(syncNow, 20 * 1000);
   console.log(`[schedule] new edition daily at ${loadConfig().briefTime}, opened in your browser${loadConfig().autoOpen === false ? ' (auto-open off)' : ''}`);
 });

@@ -16,7 +16,7 @@ const inDays = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
 const shortDate = d => midnight(d).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const roomy = list => list.some(m => (m.line || '').length > 260); // long summaries need the big box
 const mailFor = school => ['needsYou', 'fyi', 'newsletters'].flatMap(k => (app.data.brief?.mail?.[k] || []).filter(m => (m.provider !== 'gmail') === school).map(m => ({ ...m, needs: k === 'needsYou' })));
-const img = (src, cls = '') => src ? `<img class="${cls}" src="${app.esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+const img = (src, cls = '') => src ? `<img class="${cls}" src="${app.esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-drop>` : '';
 const empty = t => `<p class="empty">${t}</p>`;
 
 // ---------------------------------------------------------------- the widgets
