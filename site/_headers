@@ -1,0 +1,5 @@
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.wikimedia.org https://gmail.googleapis.com https://www.googleapis.com https://graph.microsoft.com https://login.microsoftonline.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.groq.com https://api.deepseek.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache

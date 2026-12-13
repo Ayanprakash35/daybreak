@@ -133,15 +133,16 @@ function registry() {
   if (fl) add('flight', `Flight to ${app.esc(fl.toCity)} <span>${app.esc(fl.airline)} ${app.esc(fl.number)}</span>`, 'w', () => flightStrip(fl, app.esc), '#flight-card');
   add('calendar', 'Calendar', 'x', null, '#cal-card', 'live'); // the real calendar card, not a summary
   // nothing in it? then it only gets a small box
-  add('homework', 'Schoolwork', (app.data.school || []).some(i => !i.done) ? 'm' : 's', homework, '#school-card');
-  add('mail-school', 'School inbox', !mailFor(true).length ? 's' : roomy(mailFor(true)) ? 'l' : 'm', () => stack('school'), '#inbox-school');
-  add('lms', 'New on the LMS', 'm', lmsNew, '#away-card');
-  add('mail-personal', 'Personal inbox', roomy(mailFor(false)) ? 'l' : 'm', () => stack('personal'), '#inbox-personal');
+  const c = app.data.connections || {}, on = k => !app.site || app.data.demo || c[k]?.connected; // the website only shows what's been set up
+  if (!app.site || app.data.config?.school !== false) add('homework', 'Schoolwork', (app.data.school || []).some(i => !i.done) ? 'm' : 's', homework, '#school-card');
+  if (on('microsoft')) add('mail-school', app.site ? 'Outlook' : 'School inbox', !mailFor(true).length ? 's' : roomy(mailFor(true)) ? 'l' : 'm', () => stack('school'), '#inbox-school');
+  if (!app.site) add('lms', 'New on the LMS', 'm', lmsNew, '#away-card');
+  if (on('google')) add('mail-personal', app.site ? 'Gmail' : 'Personal inbox', roomy(mailFor(false)) ? 'l' : 'm', () => stack('personal'), '#inbox-personal');
   if (app.awayItems().length) add('away', 'While you were away', app.awayItems().length > 3 ? 'l' : 'm', away, '#away-card');
   for (const s of secs) {
     const front = s.sport || s.id === 'lego';
     add(`news-${s.id}`, app.esc(s.title), front ? 'l' : 'w', () => front ? news(s) : storyShelf(s), `sec:${s.id}`);
-    if (s.id === 'f1') add('tower', 'Championship', 'm', tower, 'sec:f1', 'ink');
+    if (s.id === 'f1' && b.extras?.f1?.standings?.length) add('tower', 'Championship', 'm', tower, 'sec:f1', 'ink');
     if (s.id === 'f1' && b.extras?.f1?.sessions?.length) add('sessions', 'Race weekend', 'm', sessions, 'sec:f1', 'ink');
     if (s.videos?.length) add(`vids-${s.id}`, `${app.esc(s.title)} videos`, 'w', () => videoShelf(s.videos), `sec:${s.id}`);
   }

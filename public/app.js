@@ -5,8 +5,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const safeUrl = u => (/^(https?:|message:)/i.test(String(u || '')) ? String(u) : '');
 const link = (u, inner, cls = '') => safeUrl(u) ? `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener" class="${cls}">${inner}</a>` : inner;
 
-// Away from the Mac, remote.js stands in for the server.
-const remote = ['localhost', '127.0.0.1'].includes(location.hostname) ? null : await import('./remote.js');
+// Away from the Mac, remote.js stands in for the server. On the public website, site.js does.
+const site = document.querySelector('meta[name=daybreak-site]') ? await import('./site.js') : null;
+const remote = site || (['localhost', '127.0.0.1'].includes(location.hostname) ? null : await import('./remote.js'));
 // pictures that fail to load just go away
 document.addEventListener('error', e => { if (e.target.matches?.('img[data-drop]')) e.target.remove(); }, true);
 
@@ -190,7 +191,7 @@ function renderSchool() {
   const hint = $('#lms-hint');
   if (!data.demo && c.installed && c.error) {
     hint.hidden = false;
-    hint.innerHTML = `Indus LMS isn’t syncing: ${esc(c.error)}. Sign in once in Terminal with <code>cd ~/induslms-agent && .venv/bin/python lms.py login ${esc(c.account || 'you@indusschool.com')}</code>, then refresh.`;
+    hint.innerHTML = `Indus LMS isn’t syncing: ${esc(c.error)}. Sign in once in Terminal with <code>cd ~/induslms-agent && .venv/bin/python lms.py login ${esc(c.account || 'your-school-email')}</code>, then refresh.`;
   } else if (!data.demo && !c.installed) {
     hint.hidden = false;
     hint.innerHTML = `Indus LMS sync needs <code>induslms-agent</code> at <code>${esc(c.dir)}</code>.`;
@@ -216,7 +217,7 @@ function renderAway(b) {
       ${a.detail ? `<p>${esc(a.detail)} ${sourceIcon(prov === 'gmail' ? 'gmail' : prov === 'outlook' ? 'outlook' : prov === 'lms' ? 'lms' : '')}</p>` : ''}
     </div></li>`;
   }).join('')
-    : `<p class="empty">${b?.ai === false ? 'Recaps appear once an AI editor is set up (see SETUP.md).' : 'All quiet while you were away.'}</p>`;
+    : `<p class="empty">${b?.ai === false ? site ? 'Recaps appear once you add an AI editor in Set up.' : 'Recaps appear once an AI editor is set up (see SETUP.md).' : 'All quiet while you were away.'}</p>`;
 }
 
 function mailRow(m) {
@@ -229,8 +230,8 @@ function renderMail(mail) {
   const isSchool = m => m.provider !== 'gmail';
   const c = data.connections || {};
   for (const [key, test, connected, hint] of [
-    ['school', isSchool, c.microsoft?.connected || data.brief?.status?.outlook?.state === 'ok', 'School mail appears here once Outlook or Apple Mail is connected.'],
-    ['personal', m => !isSchool(m), c.google?.connected, 'Connect Google (bottom of the page) to see your Gmail here.'],
+    ['school', isSchool, c.microsoft?.connected || data.brief?.status?.outlook?.state === 'ok', site ? 'Connect Outlook in Set up to see your mail here.' : 'School mail appears here once Outlook or Apple Mail is connected.'],
+    ['personal', m => !isSchool(m), c.google?.connected, site ? 'Connect Gmail in Set up to see your mail here.' : 'Connect Google (bottom of the page) to see your Gmail here.'],
   ]) {
     const pick = list => (list || []).filter(test);
     const box = { needsYou: pick(mail?.needsYou), fyi: pick(mail?.fyi), newsletters: pick(mail?.newsletters) };
@@ -323,6 +324,17 @@ function renderSources() {
   const stateOf = k => st[k]?.state || 'off';
   const noteOf = (k, fallback) => st[k]?.state === 'error' ? st[k].error : st[k]?.note || (st[k]?.count != null ? `${st[k].count} items` : fallback);
   const g = c.google || {}, m = c.microsoft || {};
+  if (site) {
+    const btn = (part, t) => `<a class="btn" href="#" data-setup="${part}">${t}</a>`, feeds = Object.keys(st).filter(k => k.startsWith('news:')), bad = feeds.filter(k => st[k].state === 'error' || !st[k].count);
+    $('#sources').innerHTML = [
+      row('News and sport', bad.length ? 'error' : 'ok', bad.length ? `Nothing from ${bad.map(k => (data.brief.sections || []).find(x => x.id === k.slice(5))?.title || k.slice(5)).join(', ')}` : `${feeds.length} topics`, btn('', 'Change')),
+      row(`Google${g.account ? `, ${g.account}` : ''}`, g.connected ? (stateOf('gmail') === 'error' ? 'error' : 'ok') : 'off', g.connected ? noteOf('gmail', 'Connected') : 'Gmail, Calendar and subscriptions', btn('google', g.connected ? 'Change' : 'Connect')),
+      row(`Outlook${m.account ? `, ${m.account}` : ''}`, m.connected ? stateOf('outlook') : 'off', m.connected ? noteOf('outlook', 'Connected') : 'Mail and calendar', btn('microsoft', m.connected ? 'Change' : 'Connect')),
+      row('YouTube', stateOf('youtube'), noteOf('youtube', 'Choose channels'), btn('youtube', 'Change')),
+      row('AI editor', data.brief?.ai ? 'ok' : data.brief?.aiError ? 'error' : 'off', data.brief?.ai ? `${data.brief.aiBy} wrote this edition` : data.brief?.aiError || 'Off', btn('ai', c.ai?.provider ? 'Change' : 'Add')),
+    ].join('');
+    return;
+  }
   const gAction = g.connected ? `<a class="btn" href="#" data-disconnect="google">Disconnect</a>` : `<a class="btn" href="/auth/google/start">Connect</a>`;
   const mAction = m.connected ? `<a class="btn" href="#" data-disconnect="microsoft">Disconnect</a>` : `<a class="btn" href="/auth/microsoft/start">Connect</a>`;
   const rows = [
@@ -511,6 +523,17 @@ async function watchForChanges() {
 /** Settings on the Mac: choose the passphrase that opens Daybreak on your phone. On the phone: sign out. */
 async function cloudBox(c) {
   const box = $('#cloud');
+  if (site) {
+    box.hidden = !!data?.demo;
+    box.innerHTML = `<h3>Your data</h3><p class="note">Saved only in this browser. Make a backup before you clear your browsing data or switch devices. Keys and sign-ins aren’t included.</p>
+      <div><button type="button" class="ghost" id="s-save">Back up</button> <button type="button" class="ghost" id="s-load">Restore</button> <button type="button" class="ghost" id="s-wipe">Erase everything</button></div><input type="file" accept=".json,application/json" hidden>
+      <p class="note">Prefer an app on your Mac? <a href="https://github.com/Ayanprakash35/daybreak" target="_blank" rel="noopener">Daybreak is open source</a>.</p>`;
+    const file = box.querySelector('input');
+    $('#s-save').onclick = site.backUp; $('#s-load').onclick = () => file.click();
+    file.onchange = () => site.restore(file.files[0]).catch(e => toast(e.message));
+    $('#s-wipe').onclick = () => { if (confirm('Erase your to-dos, calendar, settings, keys and sign-ins from this browser? This can’t be undone.')) site.erase(); };
+    return;
+  }
   if (remote) {
     const on = remote.hasPasskey(), can = on || await remote.canPasskey();
     box.hidden = false;
@@ -534,7 +557,20 @@ async function cloudBox(c) {
   };
 }
 
+if (site) {
+  const b = document.createElement('button');
+  Object.assign(b, { type: 'button', className: 'ghost small', id: 'set-up', textContent: 'Set up' }); $('#add-flight').before(b);
+  const open = async part => { if (await site.setUp(part)) { settingsFilled = false; await load(); } };
+  b.onclick = () => open('');
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-setup]'); if (t) { e.preventDefault(); open(t.dataset.setup); }
+    if (e.target.closest('a[href="/calendar.ics"]')) { e.preventDefault(); site.saveIcs(); }
+  });
+  for (const [id, t] of [['school', 'Outlook'], ['personal', 'Gmail']]) $(`#inbox-${id} .sub`).textContent = t;
+}
+
 initBoard({
+  site: !!site,
   get data() { return data; },
   esc, safeUrl, link, api, toast, fmtTime, ago, dueLabel, avatar, awayItems, sunTimes, todaySchedule, allCalEvents,
   changed: quiet => { if (!quiet) renderCalendar(); renderBoard(); },
@@ -615,7 +651,7 @@ function openCalForm(ev = {}, date = '') {
   f.what.value = ev.title || '';
   f.date.value = ev.date || date || ymd(new Date());
   f.start.value = ev.start || ''; f.end.value = ev.end || ''; f.reporting.value = ev.reporting || '';
-  f.kind.value = ev.kind || 'Exam';
+  f.kind.value = ev.kind || (site ? 'Event' : 'Exam');
   f.notes.value = ev.notes || '';
   $('#cal-save').textContent = ev.id ? 'Save changes' : 'Add';
   $('#cal-delete').hidden = !ev.id;

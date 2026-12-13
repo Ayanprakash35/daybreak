@@ -1,0 +1,1 @@
+export const fileURLToPath = () => '/app/lib/x.js'; export const spawn = () => ({ on: () => null, kill() {} }); export const execFile = (c, a, o, done) => done(new Error('not here')); export default { homedir: () => '/home', tmpdir: () => '/tmp' };

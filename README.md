@@ -42,6 +42,15 @@ To see the full layout with sample mail and schoolwork before connecting anythin
 
 To connect Claude, Gmail, Google Calendar, YouTube, Outlook and the LMS, and to have it run every morning, follow **[SETUP.md](SETUP.md)**.
 
+## The website version
+
+[daybreak.ayan15.xyz](https://daybreak.ayan15.xyz) is the same page for anyone, with nothing to install and no account. Each visitor sets up their own cities, topics, feeds and YouTube channels, and can add their own AI key, Google client ID and Microsoft client ID.
+
+- It runs inside the visitor's browser. Settings, keys, sign-ins and to-dos stay in that browser's storage and never reach the website. Mail goes straight from Google or Microsoft to the browser, and on to the visitor's AI service if they added one.
+- The only server code is a small relay for news feeds ([site/worker.js](site/worker.js)), because browsers can't read other sites' feeds directly. It sees the address of each feed, and nothing else.
+- It can't run while it's closed, so it writes the day's edition when you open it. The LMS, Apple Mail and the encrypted phone copy need the Mac version.
+- To host your own: `npx wrangler login`, then `node scripts/site-build.mjs --deploy daybreak.example.com` with a domain that's on your Cloudflare account.
+
 ## On your phone and iPad
 
 `npx wrangler login`, then `node scripts/cloud-deploy.mjs`, puts a private copy on your own Cloudflare account (the free plan is enough). Choose a passphrase under **Phone and iPad** at the bottom of the page, then open the address it shows on your phone.
@@ -75,7 +84,7 @@ To connect Claude, Gmail, Google Calendar, YouTube, Outlook and the LMS, and to 
 
 ## Privacy
 
-Everything runs on your machine and the server listens only on `127.0.0.1`. Sign-in tokens, your to-dos and your schoolwork stay in `data/`, and `.env`, `config.json` and `data/` are git-ignored. When an AI editor is switched on, its provider (Anthropic or OpenCode) receives the subjects and short previews of your mail, event titles, headlines and video titles. Full email bodies are never sent.
+Everything runs on your machine and the server listens only on `127.0.0.1`. Sign-in tokens, your to-dos and your schoolwork stay in `data/`, and `.env`, `config.json` and `data/` are git-ignored. When an AI editor is switched on, its provider (Anthropic or OpenCode) receives the subjects and parts of the text of your recent mail (up to about 1,200 characters each, plus short extracts of related mail, mail you sent and attachments), event titles, headlines and video titles.
 
 ## License
 
