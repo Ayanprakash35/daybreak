@@ -492,6 +492,7 @@ setInterval(async () => {
 initBoard({
   get data() { return data; },
   esc, safeUrl, link, api, toast, fmtTime, ago, dueLabel, avatar, awayItems, sunTimes, todaySchedule, allCalEvents,
+  changed: quiet => { if (!quiet) renderCalendar(); renderBoard(); },
   ymd: d => ymd(d), t12: t => t12(t),
 });
 load().catch(err => { $('#lead').textContent = `Couldn’t reach the Daybreak server: ${err.message}`; });

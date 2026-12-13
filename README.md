@@ -18,6 +18,7 @@ It's inspired by the Morning Brief in the Dia browser, but it runs on your own M
 |---|---|---|
 | **To-dos** | A checklist you tick off through the day. Items come from your mail, calendar and deadlines, plus anything you add. Unfinished items carry over, and the browser tab shows how many are left. | The AI editor (Claude, or an open model via OpenCode Go) reads your mail, calendar and deadlines and writes the list |
 | **Today** | Your calendar with a one-line prep note for each event | Google Calendar, Outlook |
+| **Flights** | A boarding pass with a countdown, check-in and gate cut-offs, and the plane's live position once it takes off. Flights within India for now. Delays and gate changes aren't covered | You add the ticket; positions from [adsb.lol](https://adsb.lol) and [adsb.fi](https://adsb.fi) |
 | **Schoolwork** | Pending assignments, plus your own IAs, EEs, TOK, CAS work and tests with due dates | Indus LMS (via [induslms-agent](https://github.com/StrangeSid/induslms-agent)) + manual |
 | **While you were away** | What happened since your last brief | Mail, school, calendar |
 | **Inbox** | Gmail and Outlook sorted into *Needs you*, *Worth knowing* and *Newsletters* | Gmail API, Microsoft Graph (or Apple Mail) |

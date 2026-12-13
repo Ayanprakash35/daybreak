@@ -12,7 +12,8 @@ import { lmsAvailable, lmsAgentDir } from './lib/lms.js';
 import { aiProvider } from './lib/ai.js';
 import { mailRules } from './lib/relevance.js';
 import { buildBrief, currentBrief, isBuilding } from './lib/brief.js';
-import { demoBrief } from './lib/demo.js';
+import { demoBrief, demoFlights } from './lib/demo.js';
+import { flights, trackFlights, AIRPORTS } from './lib/flights.js';
 
 const DEMO = !!process.env.DAYBREAK_DEMO;
 const cfg0 = loadConfig();
@@ -46,8 +47,8 @@ function connections() {
 
 const routes = {
   'GET /api/brief': async () => {
-    if (DEMO) return { brief: demoBrief(), tasks: demoBrief().tasks, school: demoBrief().school, building: false, connections: connections(), demo: true };
-    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), calendar: calendar.list(), layout: state.get().layout || null, building: isBuilding(), connections: connections(), config: publicConfig() };
+    if (DEMO) return { brief: demoBrief(), tasks: demoBrief().tasks, school: demoBrief().school, flights: demoFlights(), building: false, connections: connections(), demo: true };
+    return { brief: currentBrief(), tasks: tasks.visible(), school: school.list(), calendar: calendar.list(), flights: flights.visible(), layout: state.get().layout || null, building: isBuilding(), connections: connections(), config: publicConfig() };
   },
   // Where you've put each widget, and how big it is.
   'POST /api/layout': async (req) => {
@@ -108,6 +109,11 @@ const routes = {
   'POST /api/calendar': async (req) => calendar.add(await readBody(req)),
   'PATCH /api/calendar/:id': async (req, id) => calendar.update(id, await readBody(req)) || { error: 'not found' },
   'DELETE /api/calendar/:id': async (_req, id) => { calendar.remove(id); return { ok: true }; },
+  'GET /api/flights': async () => DEMO ? demoFlights() : flights.visible(),
+  'POST /api/flights': async (req) => flights.add(await readBody(req)),
+  'PATCH /api/flights/:id': async (req, id) => flights.update(id, await readBody(req)) || { error: 'not found' },
+  'DELETE /api/flights/:id': async (_req, id) => { flights.remove(id); return { ok: true }; },
+  'GET /api/airports': async () => Object.fromEntries(Object.entries(AIRPORTS).map(([k, v]) => [k, v[0]])),
   'POST /api/config': async (req) => {
     const b = await readBody(req);
     const patch = pick(b, ['name', 'city', 'units', 'briefTime', 'market']);
@@ -296,6 +302,7 @@ server.listen(PORT, '127.0.0.1', () => {
   const b = currentBrief();
   if (!b || b.date !== localDate()) buildBrief('startup').catch(() => {});
   setInterval(tick, 60 * 1000);
+  setInterval(() => trackFlights().catch(e => console.error('[flight]', e.message)), 60 * 1000);
   setTimeout(tick, 5000);
   console.log(`[schedule] new edition daily at ${loadConfig().briefTime}, opened in your browser${loadConfig().autoOpen === false ? ' (auto-open off)' : ''}`);
 });

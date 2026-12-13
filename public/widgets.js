@@ -1,7 +1,8 @@
 // The widget board: one page of mixed-size widgets, like a tablet home screen set in newsprint.
 // Some rows scroll sideways (news strips, videos).
 // app.js owns the data and passes itself in as `app`; this file only draws, arranges and opens things.
-let app;
+import { flightStrip, initFlights } from './flight.js';
+let app, flightCard;
 const $ = s => document.querySelector(s);
 const DAY = 86400000;
 
@@ -126,8 +127,10 @@ function registry() {
   const open = (app.data.tasks || []).filter(t => !t.done).length;
   add('todos', `To-dos <span>${open} left</span>`, 'l', todos, '#todos-card');
   add('sky', 'Sky', 's', sky, '#hourly');
-  add('lights', 'Formula 1 countdown', 's', lights, 'sec:f1', 'ink');
+  if (nextSession(b?.extras?.f1)) add('lights', 'Formula 1 countdown', 's', lights, 'sec:f1', 'ink');
   add('week', 'This week', 'm', week, '#cal-card');
+  const fl = app.data.flights?.[0];
+  if (fl) add('flight', `Flight to ${app.esc(fl.toCity)} <span>${app.esc(fl.airline)} ${app.esc(fl.number)}</span>`, 'w', () => flightStrip(fl, app.esc), '#flight-card');
   add('calendar', 'Calendar', 'x', null, '#cal-card', 'live'); // the real calendar card, not a summary
   // nothing in it? then it only gets a small box
   add('homework', 'Schoolwork', (app.data.school || []).some(i => !i.done) ? 'm' : 's', homework, '#school-card');
@@ -193,6 +196,8 @@ function save() {
 
 export function renderBoard() {
   if (!app?.data) return;
+  flightCard.draw();
+  $('#add-flight').hidden = !!app.data.flights?.length;
   const reg = registry(), cols = innerWidth >= 1000 ? 4 : 2;
   const { placed, tracks } = pack(arrange(reg).filter(w => reg[w.id]), cols, reg);
   const key = JSON.stringify([cols, editing, placed, tracks]);
@@ -224,8 +229,8 @@ export function renderBoard() {
 // ---------------------------------------------------------------- opening a widget in full
 let home = null;
 function putBack() { if (home) { home.mark.replaceWith(home.node); home = null; } $('#sheet-body').replaceChildren(); }
-function openSheet(id) {
-  const w = registry()[id], body = $('#sheet-body');
+function openSheet(id, w = registry()[id]) {
+  const body = $('#sheet-body');
   if (!w || $('#sheet').open) return;
   if (w.sheet === '#cal-card') { // already on the board: go to it
     const el = $('.widget.live');
@@ -255,6 +260,8 @@ function move(id, index) {
 export function initBoard(a) {
   app = a;
   const board = $('#board'), sheet = $('#sheet');
+  flightCard = initFlights(app);
+  $('#add-flight').onclick = () => { flightCard.add(); openSheet('flight', { title: 'Add a flight', sheet: '#flight-card' }); };
   addEventListener('resize', renderBoard);
   $('#arrange').onclick = () => { editing = !editing; renderBoard(); };
   $('#arrange-reset').onclick = () => { if (confirm('Put every widget back where it started?')) { layout = {}; save(); renderBoard(); } };
