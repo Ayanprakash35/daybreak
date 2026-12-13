@@ -35,7 +35,7 @@ if (!c.database) {
   c.database = find();
   toml();
 }
-wr('d1', 'execute', c.project, '--remote', '--yes', '--file', setup);
+wr('d1', 'execute', c.project, '--remote', '--yes', '--command', fs.readFileSync(setup, 'utf8').replace(/^--.*$/gm, '').replace(/\n+/g, ' ').trim()); // --file needs an upload host some networks block
 c.url = wr('deploy').match(/https:\/\/[\w.-]+\.workers\.dev/)?.[0] || c.url;
 if (!c.url) throw new Error('Deployed, but Cloudflare gave no workers.dev address. Turn one on under Workers in the dashboard and run this again.');
 writeJSON('cloud.json', { ...readJSON('cloud.json', {}), ...c }, { secret: true });
